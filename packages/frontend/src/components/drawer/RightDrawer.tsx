@@ -1,8 +1,7 @@
+import {Drawer} from '@mui/material';
 import React from 'react';
 
-import {CustomDrawer} from './CustomDrawer';
-
-const RightDrawer = () => <CustomDrawer anchor="right" />;
+const RightDrawer = () => <Drawer anchor="right" variant="permanent" />;
 const memoizedRightDrawer = React.memo(RightDrawer);
 
 export {memoizedRightDrawer as RightDrawer};

@@ -390,16 +390,47 @@ class ApiClient {
     );
   }
 
-  /** Keep tag `tagId`, bringing it back if deleted (unless a newer write). */
-  public async keepTag(tagId: string, made?: string): Promise<TagDocument> {
+  private patchTag(
+    tagId: string,
+    attributes: NonNullable<TagUpdateDocument['data']['attributes']>,
+    failure: string,
+    made?: string
+  ): Promise<TagDocument> {
     const payload: TagUpdateDocument = {
-      data: {id: tagId, type: 'Tag', attributes: {is_deleted: false}},
+      data: {id: tagId, type: 'Tag', attributes},
     };
     return this.requestDocument(
       `${baseURL}/tags/${tagId}`,
       {method: 'PATCH', body: payload, made},
-      'Failed to keep tag',
+      failure,
       tagDocumentSchema
+    );
+  }
+
+  private patchEntry(
+    entryId: string,
+    attributes: NonNullable<TextEntryUpdateDocument['data']['attributes']>,
+    failure: string,
+    made?: string
+  ): Promise<TextEntryDocument> {
+    const payload: TextEntryUpdateDocument = {
+      data: {id: entryId, type: 'TextEntry', attributes},
+    };
+    return this.requestDocument(
+      `${baseURL}/entries/${entryId}`,
+      {method: 'PATCH', body: payload, made},
+      failure,
+      textEntryDocumentSchema
+    );
+  }
+
+  /** Keep tag `tagId`, bringing it back if deleted (unless a newer write). */
+  public async keepTag(tagId: string, made?: string): Promise<TagDocument> {
+    return this.patchTag(
+      tagId,
+      {is_deleted: false},
+      'Failed to keep tag',
+      made
     );
   }
 
@@ -408,19 +439,7 @@ class ApiClient {
     name: string,
     made?: string
   ): Promise<TagDocument> {
-    const payload: TagUpdateDocument = {
-      data: {
-        id: tagId,
-        type: 'Tag',
-        attributes: {name},
-      },
-    };
-    return this.requestDocument(
-      `${baseURL}/tags/${tagId}`,
-      {method: 'PATCH', body: payload, made},
-      'Failed to update tag',
-      tagDocumentSchema
-    );
+    return this.patchTag(tagId, {name}, 'Failed to update tag', made);
   }
 
   public setTagPublic(
@@ -428,14 +447,11 @@ class ApiClient {
     isPublic: boolean,
     made?: string
   ): Promise<TagDocument> {
-    const payload: TagUpdateDocument = {
-      data: {type: 'Tag', id: tagId, attributes: {is_public: isPublic}},
-    };
-    return this.requestDocument(
-      `${baseURL}/tags/${tagId}`,
-      {method: 'PATCH', body: payload, made},
+    return this.patchTag(
+      tagId,
+      {is_public: isPublic},
       'Failed to change tag visibility',
-      tagDocumentSchema
+      made
     );
   }
 
@@ -445,14 +461,11 @@ class ApiClient {
     isPublic: boolean,
     made?: string
   ): Promise<TextEntryDocument> {
-    const payload: TextEntryUpdateDocument = {
-      data: {type: 'TextEntry', id: entryId, attributes: {is_public: isPublic}},
-    };
-    return this.requestDocument(
-      `${baseURL}/entries/${entryId}`,
-      {method: 'PATCH', body: payload, made},
+    return this.patchEntry(
+      entryId,
+      {is_public: isPublic},
       'Failed to change entry visibility',
-      textEntryDocumentSchema
+      made
     );
   }
 
@@ -488,18 +501,11 @@ class ApiClient {
     fields: TextEntryFields,
     made?: string
   ): Promise<TextEntryDocument> {
-    const payload: TextEntryUpdateDocument = {
-      data: {
-        id: entryId,
-        type: 'TextEntry',
-        attributes: entryAttributes(fields),
-      },
-    };
-    return this.requestDocument(
-      `${baseURL}/entries/${entryId}`,
-      {method: 'PATCH', body: payload, made},
+    return this.patchEntry(
+      entryId,
+      entryAttributes(fields),
       'Failed to update entry',
-      textEntryDocumentSchema
+      made
     );
   }
 

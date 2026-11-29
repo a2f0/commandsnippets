@@ -1,9 +1,10 @@
 import {Box} from '@mui/material';
 import React from 'react';
 import {useFeatureFlag} from '../../lib/featureFlags/featureFlags';
+import {SIDEBAR_WIDTH} from '../../lib/sidebarWidth';
 import {TextEntrySearchField} from '../entries/TextEntrySearchField';
 import {LanguageSwitcher} from '../LanguageSwitcher';
-import {TagSearch} from '../tags/TagSearch';
+import {TagSearchField} from '../tags/TagSearchField';
 import {HudMenu} from './HudMenu';
 import {Mode} from './Mode';
 
@@ -26,7 +27,17 @@ const BottomBar = () => {
         data-testid="bottom-bar-left-container"
         sx={{display: 'flex', alignItems: 'center', gap: 1}}
       >
-        <TagSearch />
+        <Box
+          id="tagSearchContainer"
+          sx={{
+            width: SIDEBAR_WIDTH,
+            flexShrink: 0,
+            pl: theme => `${theme.main.dragIndicatorWidth}px`,
+            '& .MuiTextField-root': {width: '100%'},
+          }}
+        >
+          <TagSearchField />
+        </Box>
         <TextEntrySearchField />
       </Box>
       <Box

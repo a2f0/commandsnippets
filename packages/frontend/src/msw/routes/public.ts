@@ -19,13 +19,7 @@ import {route} from '../route';
 import {junctionsOf} from '../rows';
 import {publicGenerations} from '../state';
 
-function publicOwner(username: string): {owner: MockOwner; revision: number} {
-  const source =
-    username === 'test'
-      ? adminDataOf('1')
-      : username === 'alice'
-        ? adminDataOf('7')
-        : adminDataOf('missing');
+function nextPublicRevision(username: string, source: MockOwner): number {
   const fingerprint = JSON.stringify([
     source.tags,
     source.state,
@@ -37,6 +31,10 @@ function publicOwner(username: string): {owner: MockOwner; revision: number} {
       ? 0
       : held.revision + (held.fingerprint === fingerprint ? 0 : 1);
   publicGenerations.set(username, {fingerprint, revision});
+  return revision;
+}
+
+function projectPublicOwner(source: MockOwner): MockOwner {
   const tags = source.tags.filter(
     tag => tag.attributes.is_public && !tag.attributes.is_deleted
   );
@@ -76,22 +74,25 @@ function publicOwner(username: string): {owner: MockOwner; revision: number} {
         },
       };
     });
-  const publicTags = tags.map(tag => ({
-    ...tag,
-    attributes: {
-      ...tag.attributes,
-      client_id: null,
-      date_last_used:
-        junctions
-          .filter(j => j.relationships.tag.data.id === tag.id)
-          .map(j => j.attributes.date_created)
-          .sort()
-          .at(-1) ?? null,
-      entry_count: junctions.filter(j => j.relationships.tag.data.id === tag.id)
-        .length,
-    },
-  }));
-  const owner: MockOwner = {
+  const publicTags = tags.map(tag => {
+    const tagJunctions = junctions.filter(
+      j => j.relationships.tag.data.id === tag.id
+    );
+    return {
+      ...tag,
+      attributes: {
+        ...tag.attributes,
+        client_id: null,
+        date_last_used:
+          tagJunctions
+            .map(j => j.attributes.date_created)
+            .sort()
+            .at(-1) ?? null,
+        entry_count: tagJunctions.length,
+      },
+    };
+  });
+  return {
     user: {
       ...source.user,
       attributes: {...source.user.attributes, is_staff: false},
@@ -100,7 +101,19 @@ function publicOwner(username: string): {owner: MockOwner; revision: number} {
     state: {data: visibleEntries, included: junctions},
     deleted: [],
   };
-  return {owner, revision};
+}
+
+function publicOwner(username: string): {owner: MockOwner; revision: number} {
+  const source =
+    username === 'test'
+      ? adminDataOf('1')
+      : username === 'alice'
+        ? adminDataOf('7')
+        : adminDataOf('missing');
+  return {
+    owner: projectPublicOwner(source),
+    revision: nextPublicRevision(username, source),
+  };
 }
 
 function publicResponse(

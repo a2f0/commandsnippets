@@ -1,4 +1,3 @@
-import {ListItemIcon} from '@mui/material';
 import React from 'react';
 
 import {type MenuKeys, useTypedTranslation} from '../../../i18n/hooks';
@@ -10,8 +9,7 @@ import {
 } from '../../../lib/router/navigation';
 import {userPath} from '../../../lib/router/route';
 import {entrySearchMethod} from '../../../lib/shared';
-import {StyledCheckIcon} from '../../../styled/StyledCheckIcon';
-import {StyledMenuItem} from '../../StyledMenuItem';
+import {CheckedMenuItem} from '../../CheckedMenuItem';
 
 type EntriesFilter = 'all' | 'untagged';
 
@@ -44,8 +42,9 @@ const EntriesFilterMenuItem = ({filter, onClose}: IProps) => {
   const {method, label, interaction} = FILTERS[filter];
 
   return (
-    <StyledMenuItem
+    <CheckedMenuItem
       id={`entries-menu-list-method-${method}`}
+      checked={shown}
       onClick={() => {
         onClose();
         if (user !== undefined) {
@@ -54,9 +53,8 @@ const EntriesFilterMenuItem = ({filter, onClose}: IProps) => {
         }
       }}
     >
-      <ListItemIcon>{shown && <StyledCheckIcon />}</ListItemIcon>
       {t(label)}
-    </StyledMenuItem>
+    </CheckedMenuItem>
   );
 };
 

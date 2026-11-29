@@ -1,9 +1,7 @@
-import {ListItemIcon} from '@mui/material';
 import React from 'react';
 import {type MenuKeys, useTypedTranslation} from '../../../i18n/hooks';
 import {useAppState} from '../../../lib/state/appState';
-import {StyledCheckIcon} from '../../../styled/StyledCheckIcon';
-import {StyledMenuItem} from '../../StyledMenuItem';
+import {CheckedMenuItem} from '../../CheckedMenuItem';
 
 type ThemeName = 'lightTheme' | 'darkTheme';
 
@@ -24,16 +22,16 @@ const ThemeMenuItem = ({themeName, onClose}: IProps) => {
   const {id, label} = THEMES[themeName];
 
   return (
-    <StyledMenuItem
+    <CheckedMenuItem
       id={id}
+      checked={selected}
       onClick={() => {
         onClose();
         useAppState.getState().setSelectedTheme(themeName);
       }}
     >
-      <ListItemIcon>{selected && <StyledCheckIcon />}</ListItemIcon>
       {t(label)}
-    </StyledMenuItem>
+    </CheckedMenuItem>
   );
 };
 

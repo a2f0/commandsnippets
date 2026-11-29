@@ -1,11 +1,9 @@
 import ArrowDownward from '@mui/icons-material/ArrowDownward';
 import ArrowUpward from '@mui/icons-material/ArrowUpward';
-import {ListItemIcon} from '@mui/material';
 import React from 'react';
 
 import {type MenuKeys, useTypedTranslation} from '../i18n/hooks';
-import {StyledCheckIcon} from '../styled/StyledCheckIcon';
-import {StyledMenuItem} from './StyledMenuItem';
+import {CheckedMenuItem} from './CheckedMenuItem';
 
 /** A field a list sorts by, as its sort order names it, and its label. */
 export interface ISort {
@@ -52,17 +50,17 @@ const SortMenuItem = ({
   const Arrow = direction && ARROWS[direction];
 
   return (
-    <StyledMenuItem
+    <CheckedMenuItem
       id={direction ? `${id}-${direction}` : id}
+      checked={current === order}
       onClick={() => {
         onSelect(order);
         onClose();
       }}
     >
-      <ListItemIcon>{current === order && <StyledCheckIcon />}</ListItemIcon>
       {t(label)}
       {Arrow && <Arrow fontSize="small" />}
-    </StyledMenuItem>
+    </CheckedMenuItem>
   );
 };
 

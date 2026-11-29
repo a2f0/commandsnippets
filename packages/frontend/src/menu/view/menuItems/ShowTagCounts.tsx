@@ -1,31 +1,27 @@
-import {ListItemIcon} from '@mui/material';
 import React from 'react';
 import {useTypedTranslation} from '../../../i18n/hooks';
-import {useAppConfig} from '../../../lib/state/appState';
-import {StyledCheckIcon} from '../../../styled/StyledCheckIcon';
-import {StyledMenuItem} from '../../StyledMenuItem';
+import {useAppState} from '../../../lib/state/appState';
+import {CheckedMenuItem} from '../../CheckedMenuItem';
 
 interface IProps {
   onClose: () => void;
 }
 
 const ShowTagCounts = ({onClose}: IProps) => {
-  const appConfig = useAppConfig();
+  const showTagCounts = useAppState(state => state.showTagCounts);
   const {t} = useTypedTranslation('menu');
 
   return (
-    <StyledMenuItem
+    <CheckedMenuItem
       id="view-menu-show-tag-counts"
+      checked={showTagCounts}
       onClick={() => {
-        appConfig.setShowTagCounts(!appConfig.showTagCounts);
+        useAppState.getState().setShowTagCounts(!showTagCounts);
         onClose();
       }}
     >
-      <ListItemIcon>
-        {appConfig.showTagCounts && <StyledCheckIcon />}
-      </ListItemIcon>
       {t('showTagCounts')}
-    </StyledMenuItem>
+    </CheckedMenuItem>
   );
 };
 
