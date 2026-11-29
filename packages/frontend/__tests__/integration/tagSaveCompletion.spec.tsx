@@ -1,3 +1,4 @@
+import type {Tag} from '@commandsnippets/api-shared/responses';
 import {ThemeProvider} from '@mui/material/styles';
 import {
   act,
@@ -12,7 +13,6 @@ import {I18nextProvider} from 'react-i18next';
 import {vi} from 'vitest';
 import {TagEdit} from '../../src/components/tags/TagEdit';
 import {i18n} from '../../src/i18n/i18n';
-import type {ITagJsonApi} from '../../src/lib/api/responses/types';
 import * as tagRename from '../../src/lib/data/tagRename';
 import * as writes from '../../src/lib/data/writes';
 import {createTag} from '../../src/lib/data/writes';
@@ -72,10 +72,7 @@ it('closes the mounted editor after real persistence even when its session ended
   }
 });
 
-function renderEditor(
-  object: ITagJsonApi,
-  onStored: (renamed: ITagJsonApi) => void
-) {
+function renderEditor(object: Tag, onStored: (renamed: Tag) => void) {
   function Editor() {
     const [editing, setEditing] = useState(true);
     return editing ? (
@@ -104,7 +101,7 @@ it.each(['unbound local tag', 'failed follow-up read'])(
     const session = syncSession(TEST_USER);
     // Keep the real local writes queued, as when the network is unavailable.
     vi.spyOn(session.sync, 'flush').mockResolvedValue(undefined);
-    let object: ITagJsonApi;
+    let object: Tag;
     if (reason === 'unbound local tag') {
       object = await createTag(session, 'first local tag');
       expect(object.relationships.user.data.id).toBe('');

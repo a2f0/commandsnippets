@@ -5,7 +5,7 @@ import type {
 } from '@commandsnippets/api-shared/responses';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useInfiniteScroll} from '../../hooks/useInfiniteScroll';
-import {isLocalId} from '../../lib/sync/outbox';
+import {isLocalId} from '../../lib/sync/localIds';
 import type {SyncSession} from '../../lib/sync/session';
 
 /** The history read so far: its reuses, newest first, and their entries. */

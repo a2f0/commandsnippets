@@ -1,15 +1,15 @@
+import type {TextEntry} from '@commandsnippets/api-shared/responses';
 import type {Theme} from '@mui/material/styles';
 import {styled, useTheme} from '@mui/material/styles';
 import React from 'react';
 import Highlighter from 'react-highlight-words';
-import type {ITextEntryJsonApi} from '../../lib/api/responses/types';
 import {isShortcut} from '../../lib/entryKind';
 import {useAppConfig} from '../../lib/state/appState';
 import {KeySequence} from './KeySequence';
 
 interface IProps {
   handleClick: (event: React.MouseEvent<HTMLDivElement>) => void;
-  object: ITextEntryJsonApi;
+  object: TextEntry;
   /**
    * Whether the entry is the one selected in the list: given by its row,
    * which watches that alone, so selecting another entry renders only the
@@ -65,7 +65,7 @@ const EntryBody = ({object, handleClick, selected}: IProps) => {
     <div style={styleOuterDiv} id={`entryBodyOuterDiv${object.id}`}>
       <Highlighter
         style={style}
-        searchWords={[`${appConfig.entrySearchString}`]}
+        searchWords={[appConfig.entrySearchString]}
         autoEscape={true}
         onClick={handleClick}
         textToHighlight={object.attributes.body}

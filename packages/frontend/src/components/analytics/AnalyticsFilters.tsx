@@ -2,6 +2,7 @@ import type {AnalyticsParams} from '@commandsnippets/api-shared/requests';
 import {
   analyticsActivitySchema,
   analyticsIntervalSchema,
+  type Tag,
 } from '@commandsnippets/api-shared/responses';
 import {
   Box,
@@ -12,7 +13,6 @@ import {
   Typography,
 } from '@mui/material';
 import {useTypedTranslation} from '../../i18n/hooks';
-import type {ITagJsonApi} from '../../lib/api/responses/types';
 import {recentRange, utcDay} from './buckets';
 
 type SetParams = (
@@ -100,7 +100,7 @@ const TagField = ({
   setTag,
 }: {
   tag: string | undefined;
-  tags: readonly ITagJsonApi[];
+  tags: readonly Tag[];
   setTag: (tag: string) => void;
 }) => {
   const {t} = useTypedTranslation('analytics');
@@ -135,7 +135,7 @@ const TagField = ({
 interface IProps {
   params: AnalyticsParams;
   setParams: SetParams;
-  tags: readonly ITagJsonApi[];
+  tags: readonly Tag[];
   setTag: (tag: string) => void;
 }
 

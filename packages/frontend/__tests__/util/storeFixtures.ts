@@ -1,9 +1,9 @@
-import type {User} from '@commandsnippets/api-shared/responses';
 import type {
-  ITagJsonApi,
-  ITagTextEntryThroughModelJsonApi,
-  ITextEntryJsonApi,
-} from '../../src/lib/api/responses/types';
+  Tag,
+  TagTextEntry,
+  TextEntry,
+  User,
+} from '@commandsnippets/api-shared/responses';
 import type {RowKey} from '../../src/lib/db/database';
 import {syncSession} from '../../src/lib/sync/session';
 
@@ -20,15 +20,12 @@ export const testUser: User = {
   },
 };
 
-const owner: ITagJsonApi['relationships'] = {
+const owner: Tag['relationships'] = {
   user: {data: {id: testUser.id, type: 'User'}},
 };
 
 /** A tag of `testUser`'s. */
-export function tag(
-  id: string,
-  attributes: Partial<ITagJsonApi['attributes']>
-): ITagJsonApi {
+export function tag(id: string, attributes: Partial<Tag['attributes']>): Tag {
   return {
     id,
     type: 'Tag',
@@ -50,9 +47,9 @@ export function tag(
 /** An entry of `testUser`'s. */
 export function entry(
   id: string,
-  attributes: Partial<ITextEntryJsonApi['attributes']>,
+  attributes: Partial<TextEntry['attributes']>,
   junctionIds: readonly string[] = []
-): ITextEntryJsonApi {
+): TextEntry {
   return {
     id,
     type: 'TextEntry',
@@ -86,8 +83,8 @@ export function junction(
   id: string,
   tagId: string,
   entryId: string,
-  attributes: Partial<ITagTextEntryThroughModelJsonApi['attributes']> = {}
-): ITagTextEntryThroughModelJsonApi {
+  attributes: Partial<TagTextEntry['attributes']> = {}
+): TagTextEntry {
   return {
     id,
     type: 'TagTextEntryThroughModel',
@@ -123,9 +120,7 @@ export const rowKey = (
  * (the signed-in user's own by default).
  */
 export async function seed(
-  resources: ReadonlyArray<
-    ITagJsonApi | ITextEntryJsonApi | ITagTextEntryThroughModelJsonApi
-  >,
+  resources: ReadonlyArray<Tag | TextEntry | TagTextEntry>,
   owner: string = testUser.attributes.username
 ): Promise<void> {
   const {db} = syncSession(testUser.attributes.username);
@@ -135,15 +130,9 @@ export async function seed(
   await db.junctions.bulkPut(owned(resources.filter(isJunction)));
 }
 
-type Resource =
-  | ITagJsonApi
-  | ITextEntryJsonApi
-  | ITagTextEntryThroughModelJsonApi;
-const isTag = (resource: Resource): resource is ITagJsonApi =>
-  resource.type === 'Tag';
-const isEntry = (resource: Resource): resource is ITextEntryJsonApi =>
+type Resource = Tag | TextEntry | TagTextEntry;
+const isTag = (resource: Resource): resource is Tag => resource.type === 'Tag';
+const isEntry = (resource: Resource): resource is TextEntry =>
   resource.type === 'TextEntry';
-const isJunction = (
-  resource: Resource
-): resource is ITagTextEntryThroughModelJsonApi =>
+const isJunction = (resource: Resource): resource is TagTextEntry =>
   resource.type === 'TagTextEntryThroughModel';

@@ -15,7 +15,7 @@ import {vi} from 'vitest';
 import {backupFileName} from '../../../../../src/lib/data/backup';
 import {createEntry} from '../../../../../src/lib/data/writes';
 import {OWNER_ID_KEY} from '../../../../../src/lib/db/database';
-import {isLocalId} from '../../../../../src/lib/sync/outbox';
+import {isLocalId} from '../../../../../src/lib/sync/localIds';
 import {syncSession} from '../../../../../src/lib/sync/session';
 import {assignLoggedInCookie} from '../../../../util/assignLoggedInCookie';
 import {

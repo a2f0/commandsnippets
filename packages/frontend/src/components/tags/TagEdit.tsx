@@ -1,7 +1,7 @@
+import type {Tag} from '@commandsnippets/api-shared/responses';
 import React from 'react';
 import {useMounted} from '../../hooks/useMounted';
 import {useSaveError} from '../../hooks/useSaveError';
-import type {ITagJsonApi} from '../../lib/api/responses/types';
 import {useSession} from '../../lib/data/hooks';
 import {
   captureTagRenameIdentity,
@@ -14,11 +14,11 @@ import {sessionsEndedCount} from '../../lib/sync/session';
 import {TagForm} from './TagForm';
 
 interface ITagEdit {
-  object: ITagJsonApi;
+  object: Tag;
   /** Close this editor after its rename is stored, never a replacement. */
   handleSaveParent: () => void;
   /** Follow the stored rename even if the editor was closed meanwhile. */
-  handleStoredParent: (renamed: ITagJsonApi) => void;
+  handleStoredParent: (renamed: Tag) => void;
   handleCancelEditParent: () => void;
 }
 

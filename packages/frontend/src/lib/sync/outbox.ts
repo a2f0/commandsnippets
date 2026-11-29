@@ -62,9 +62,6 @@ import {announceRemaps, type Remap} from './remaps';
 import {answer, type OutboxApi, type Sent, send} from './send';
 import {putResources} from './store';
 
-// The UI and its specs, outside this unit, still name it from here.
-export {isLocalId} from './localIds';
-
 /** Queue `owner`'s `write`, made at `made` (call inside the write's transaction). */
 export async function enqueue(
   db: CommandsnippetsDatabase,

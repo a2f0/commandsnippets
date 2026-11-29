@@ -1,10 +1,10 @@
+import type {Tag as TagResource} from '@commandsnippets/api-shared/responses';
 import {Box, ListItem, ListItemButton} from '@mui/material';
 import type {Theme} from '@mui/material/styles';
 import {styled, useTheme} from '@mui/material/styles';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useDrop} from 'react-dnd';
 import {useContextMenu} from '../../hooks/useContextMenu';
-import type {ITagJsonApi} from '../../lib/api/responses/types';
 import {useReadOnly, useSession} from '../../lib/data/hooks';
 import {deleteTag as deleteStoredTag, reorderTags} from '../../lib/data/writes';
 import {beginInteraction, listKey} from '../../lib/metrics/timings';
@@ -74,7 +74,7 @@ function useTagDrop(id: string, index: number, hover: ISortableRow['hover']) {
     DroppableItem
   >(
     () => ({
-      accept: [ItemTypes.TAG, ItemTypes.ENTRY, ItemTypes.UNTAGGEDENTRY],
+      accept: [ItemTypes.TAG, ItemTypes.ENTRY],
       canDrop: () => true,
       drop: (): DraggableItem => ({
         id,
@@ -97,7 +97,7 @@ function useTagDrop(id: string, index: number, hover: ISortableRow['hover']) {
 }
 
 /** Shows the tag's entries, as a click on it does. */
-function openTag(user: string | undefined, tag: ITagJsonApi) {
+function openTag(user: string | undefined, tag: TagResource) {
   if (user === undefined) return;
   beginInteraction('tag switch', listKey({tag: tag.attributes.name}));
   navigate(tagPath(user, tag.attributes.name));
@@ -111,12 +111,12 @@ function openTag(user: string | undefined, tag: ITagJsonApi) {
 }
 
 /** The tag's editor: open or not; a save renames the tag shown too. */
-function useTagEdit(tag: ITagJsonApi, user: string | undefined) {
+function useTagEdit(tag: TagResource, user: string | undefined) {
   const [isEditing, setIsEditing] = useState(false);
   const begin = useCallback(() => setIsEditing(true), []);
   const cancel = () => setIsEditing(false);
   // The tag shown follows its new name.
-  const followRename = (renamed: ITagJsonApi) => {
+  const followRename = (renamed: TagResource) => {
     const route = currentRoute();
     if (
       user !== undefined &&
@@ -177,7 +177,7 @@ const TagContent = ({
   handleShown,
   entryCount,
 }: {
-  tag: ITagJsonApi;
+  tag: TagResource;
   previewRef: (el: HTMLDivElement | null) => void;
   handleRef: (el: HTMLDivElement | null) => void;
   dropRef: (el: HTMLDivElement | null) => void;
@@ -210,13 +210,13 @@ const TagContent = ({
 
 interface ITagProps {
   id: string;
-  object: ITagJsonApi;
+  object: TagResource;
   /** Its count of the entries the lists show (View's kind, or every one). */
   entryCount: number;
   moveEntry: (id: string, atIndex: number) => void;
-  findEntry: (id: string) => {entry: ITagJsonApi; index: number};
+  findEntry: (id: string) => {entry: TagResource; index: number};
   index: number;
-  findEntryByIndex: (id: number) => ITagJsonApi | null;
+  findEntryByIndex: (id: number) => TagResource | null;
   isSelected: boolean;
   movedSelectedUp: boolean;
   setSelectedTag: (id: string) => void;

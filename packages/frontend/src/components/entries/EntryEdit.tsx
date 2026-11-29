@@ -1,14 +1,13 @@
-import type {EntryKind} from '@commandsnippets/api-shared/responses';
+import type {EntryKind, TextEntry} from '@commandsnippets/api-shared/responses';
 import React from 'react';
 import {useMounted} from '../../hooks/useMounted';
 import {useSaveError} from '../../hooks/useSaveError';
-import type {ITextEntryJsonApi} from '../../lib/api/responses/types';
 import {useSession} from '../../lib/data/hooks';
 import {updateEntry} from '../../lib/data/writes';
 import {EntryForm} from './EntryForm';
 
 interface IEntryEdit {
-  object: ITextEntryJsonApi;
+  object: TextEntry;
   /** After the edit is stored. */
   handleSaveParent: () => void;
   handleCancelEditParent: () => void;

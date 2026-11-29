@@ -1,5 +1,5 @@
 import {TextField} from '@mui/material';
-import React, {useCallback, useEffect} from 'react';
+import React, {useEffect} from 'react';
 import {activeSearch} from '../../lib/shared';
 import {useAppConfig} from '../../lib/state/appState';
 import {outlinedFieldSx} from '../../theme/sx';
@@ -24,27 +24,10 @@ const StyledTextFieldTextEntries = ({
     }
   }, [appConfig.clickCount, appConfig.activeSearch]);
 
-  const useVisibility = useCallback(() => {
-    if (document.visibilityState === 'visible') {
-      console.info('the text entry search has become available');
-    }
-  }, []);
-
-  useEffect(() => {
-    document.addEventListener('visibilitychange', useVisibility, false);
-    return () => {
-      document.removeEventListener('visibilitychange', useVisibility, false);
-    };
-  }, []);
-
-  const setTextInputRef = (element: HTMLInputElement) => {
-    inputRef.current = element;
-  };
-
   return (
     <TextField
       autoComplete="off"
-      inputRef={setTextInputRef}
+      inputRef={inputRef}
       value={value}
       id={id}
       color="secondary"
