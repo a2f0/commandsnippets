@@ -1,4 +1,3 @@
-import PersonIcon from '@mui/icons-material/Person';
 import {Avatar, Button, Divider, Menu, MenuItem} from '@mui/material';
 import {styled} from '@mui/material/styles';
 import type React from 'react';
@@ -42,7 +41,18 @@ const StyledMenu = styled(Menu)(({theme}) => ({
   },
 }));
 
-const UserProfileCircle: React.FC = () => {
+function userInitials(username: string): string {
+  // If username has spaces, use first and last initials.
+  const names = username.split(' ');
+  const lastIndex = names.length - 1;
+  if (names.length >= 2 && names[0] && names[lastIndex]) {
+    return `${names[0][0]}${names[lastIndex][0]}`.toUpperCase();
+  }
+  // Otherwise use first two characters of username.
+  return username.slice(0, 2).toUpperCase();
+}
+
+export const UserProfileCircle: React.FC = () => {
   const appConfig = useAppConfig();
   const enabled = useFeatureFlag('userProfileMenu');
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
@@ -61,20 +71,6 @@ const UserProfileCircle: React.FC = () => {
     await requestSignOut();
   };
 
-  const getUserInitials = () => {
-    const username = appConfig.loggedInUser;
-    if (!username) return '';
-
-    // If username has spaces, use first and last initials
-    const names = username.split(' ');
-    const lastIndex = names.length - 1;
-    if (names.length >= 2 && names[0] && names[lastIndex]) {
-      return `${names[0][0]}${names[lastIndex][0]}`.toUpperCase();
-    }
-    // Otherwise use first two characters of username
-    return username.slice(0, 2).toUpperCase();
-  };
-
   const username = appConfig.loggedInUser;
 
   if (!username || !enabled) {
@@ -90,11 +86,9 @@ const UserProfileCircle: React.FC = () => {
         aria-controls={open ? 'user-menu' : undefined}
         aria-haspopup="true"
         aria-expanded={open ? 'true' : undefined}
-        aria-label={username || 'User menu'}
+        aria-label={username}
       >
-        <StyledAvatar>
-          {getUserInitials() || <PersonIcon sx={{fontSize: 18}} />}
-        </StyledAvatar>
+        <StyledAvatar>{userInitials(username)}</StyledAvatar>
       </StyledButton>
 
       <StyledMenu
@@ -131,7 +125,3 @@ const UserProfileCircle: React.FC = () => {
     </>
   );
 };
-
-const ObservedUserProfileCircle = UserProfileCircle;
-
-export {ObservedUserProfileCircle as UserProfileCircle};

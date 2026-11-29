@@ -27,16 +27,16 @@ import {keepUnchanged} from './unchangedRows';
 export function useShownEntries() {
   const tag = useRouteParam('tag');
   const entriesList = useSearchParam('entries');
-  const listsAll = entriesList === 'all' || entriesList === 'untagged';
+  const entryScope =
+    entriesList === 'all' || entriesList === 'untagged' ? entriesList : null;
+  const listsAll = entryScope !== null;
 
   const named = useTagNamed(listsAll ? undefined : tag);
   const currentTag = named?.tag;
   useTagSync(currentTag);
   const tagged = useTagEntries(currentTag?.id);
   // (Nothing to read for a tag's list.)
-  const listed = useEntries(
-    listsAll ? (entriesList === 'all' ? 'all' : 'untagged') : null
-  );
+  const listed = useEntries(entryScope);
   // The tag the rows are of, read with them: the last tag's while the next
   // tag's are read, and none in the all or untagged list.
   const tagId = listsAll ? undefined : tagged?.tagId;
@@ -76,9 +76,10 @@ export function useShownEntries() {
   }, [shown]);
   // The list asked for, with its own rows: not the last list's, which the
   // queries answer with until they read the next.
-  const shownList = listsAll
-    ? listKey({entries: entriesList ?? ''})
-    : listKey({tag: tag ?? ''});
+  const shownList =
+    entryScope !== null
+      ? listKey({entries: entryScope})
+      : listKey({tag: tag ?? ''});
   const ownRows = listsAll
     ? listed?.which === entriesList
     : named !== undefined &&

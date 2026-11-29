@@ -11,13 +11,10 @@ export interface ErrorInfo {
 interface ErrorBoundaryProps {
   children: React.ReactNode;
   onError?: (errorInfo: ErrorInfo) => void;
-  fallback?: React.ComponentType<{error: Error; errorInfo: React.ErrorInfo}>;
 }
 
 interface ErrorBoundaryState {
   hasError: boolean;
-  error: Error | null;
-  errorInfo: React.ErrorInfo | null;
 }
 
 export class ErrorBoundary extends React.Component<
@@ -26,27 +23,14 @@ export class ErrorBoundary extends React.Component<
 > {
   constructor(props: ErrorBoundaryProps) {
     super(props);
-    this.state = {
-      hasError: false,
-      error: null,
-      errorInfo: null,
-    };
+    this.state = {hasError: false};
   }
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return {
-      hasError: true,
-      error,
-      errorInfo: null,
-    };
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return {hasError: true};
   }
 
   override componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    this.setState({
-      error,
-      errorInfo,
-    });
-
     // Create error info object with crypto.randomUUID for better uniqueness
     const capturedError: ErrorInfo = {
       id: `error_${crypto.randomUUID()}`,
@@ -67,17 +51,6 @@ export class ErrorBoundary extends React.Component<
 
   override render() {
     if (this.state.hasError) {
-      // If a custom fallback is provided, use it
-      if (this.props.fallback && this.state.error && this.state.errorInfo) {
-        const FallbackComponent = this.props.fallback;
-        return (
-          <FallbackComponent
-            error={this.state.error}
-            errorInfo={this.state.errorInfo}
-          />
-        );
-      }
-
       // Render nothing rather than children that may throw again. The error
       // is in the console and went to `onError` (the app's records it for
       // the HUD, but a HUD among these children is gone with them).

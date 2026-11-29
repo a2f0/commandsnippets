@@ -22,7 +22,7 @@ const ShowTagCounts = ({onClose}: IProps) => {
       }}
     >
       <ListItemIcon>
-        {appConfig.showTagCounts === true && <StyledCheckIcon />}
+        {appConfig.showTagCounts && <StyledCheckIcon />}
       </ListItemIcon>
       {t('showTagCounts')}
     </StyledMenuItem>

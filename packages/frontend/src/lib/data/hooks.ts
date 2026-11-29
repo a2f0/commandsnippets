@@ -77,15 +77,14 @@ export function useReadOnly(): boolean {
 export function useSession(): SyncSession | null {
   const username = useAppState(state => state.loggedInUser);
   const context = useOwner();
-  const owner = context?.owner;
   useSyncExternalStore(subscribeSessions, sessionsEndedCount);
-  if (owner === undefined) {
+  if (context === null) {
     return null;
   }
-  if (context?.publicOnly) {
-    return publicSyncSession(owner);
+  if (context.publicOnly) {
+    return publicSyncSession(context.owner);
   }
-  return username === null ? null : syncSession(username, owner);
+  return username === null ? null : syncSession(username, context.owner);
 }
 
 const rows = (list: readonly unknown[]) => `${list.length} rows`;

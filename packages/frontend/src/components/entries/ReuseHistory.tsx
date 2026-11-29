@@ -6,7 +6,7 @@ import {useTypedTranslation} from '../../i18n/hooks';
 import {Link} from '../../lib/router/Router';
 import {reusesPath} from '../../lib/router/route';
 import {heldVersion} from '../../lib/sync/dataVersion';
-import {isLocalId} from '../../lib/sync/outbox';
+import {isLocalId} from '../../lib/sync/localIds';
 import type {SyncSession} from '../../lib/sync/session';
 import {ReuseHistoryList} from './ReuseHistoryList';
 import {useReuseHistory} from './useReuseHistory';

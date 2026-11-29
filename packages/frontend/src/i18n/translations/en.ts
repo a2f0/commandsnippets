@@ -230,7 +230,6 @@ export const en = {
     close: 'Close',
   },
   tags: {
-    createTag: 'Create Tag',
     deleteTag: 'Delete Tag',
     editTag: 'Edit Tag',
     confirmDeleteTag: 'Are you sure you want to delete this tag?',
@@ -243,8 +242,6 @@ export const en = {
     entryPagesLoaded: '{{page}} of {{pages}} pages loaded',
     entryLoadFailed: 'Entry loading interrupted. Your saved pages are kept.',
     retryEntryLoad: 'Retry',
-    createEntry: 'Create Entry',
-    deleteEntry: 'Delete Entry',
     copyEntry: 'Copy',
     shortcutKind: 'Keyboard shortcut',
     shortcutPlaceholder: 'keys: ctrl + b, c',

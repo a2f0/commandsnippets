@@ -43,10 +43,6 @@ const TagSearchField = () => {
     }
   }, []);
 
-  const setTextInputRef = (element: HTMLInputElement) => {
-    inputRef.current = element;
-  };
-
   useEffect(() => {
     if (appConfig.activeSearch === activeSearch.tags) {
       inputRef.current?.focus();
@@ -60,7 +56,7 @@ const TagSearchField = () => {
 
   return (
     <StyledTextFieldTags
-      ref={setTextInputRef}
+      ref={inputRef}
       value={tagSearch}
       id="tagSearch"
       onChange={handleChange}

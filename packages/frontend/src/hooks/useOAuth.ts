@@ -16,9 +16,68 @@ interface OAuthConfig {
 }
 
 interface OAuthCallbackParams {
-  code: string | null;
-  scope: string | null;
+  code: string;
   state: string | null;
+}
+
+function buildAuthUrl(config: OAuthConfig, state: string): string {
+  const authUrl = new URL(config.authUrl);
+  const params = new URLSearchParams({
+    client_id: config.clientId,
+    state,
+    scope: config.scope,
+  });
+
+  if (config.provider === 'google') {
+    params.append('response_type', 'code');
+    if (config.redirectUrl) {
+      params.append('access_type', 'offline');
+      params.append('include_granted_scopes', 'true');
+      params.append('redirect_uri', config.redirectUrl);
+    }
+  } else if (config.provider === 'github' && config.redirectUrl) {
+    params.append('redirect_uri', config.redirectUrl);
+  }
+
+  authUrl.search = params.toString();
+  return authUrl.toString();
+}
+
+async function completeOAuthCallback(
+  config: OAuthConfig,
+  appConfig: ReturnType<typeof useAppConfig>,
+  {code, state}: OAuthCallbackParams
+): Promise<void> {
+  try {
+    const storedState = window.sessionStorage.getItem('oauth_state');
+
+    if (!storedState || storedState !== state) {
+      console.error('Invalid OAuth state - potential CSRF attack');
+      appConfig.setLoggedInUser(null);
+      return;
+    }
+
+    window.sessionStorage.removeItem('oauth_state');
+    const newURL = `${window.location.protocol}//${window.location.host}/`;
+    window.history.pushState({}, '', newURL);
+
+    if (config.provider === 'github') {
+      await apiClient.githubLogin(code);
+    } else {
+      await apiClient.googleLogin(code);
+    }
+    const response = await apiClient.getCurrentUser();
+    const username = response.data.attributes.username;
+    // Never another account's data kept here under the same name.
+    await claimData(username, response.data.id);
+
+    appConfig.setLoggedInUser(username);
+    appConfig.setIsStaff(response.data.attributes.is_staff);
+    navigate(userPath(username));
+  } catch (error: unknown) {
+    console.error(`${config.provider} authentication error:`, error);
+    appConfig.setLoggedInUser(null);
+  }
 }
 
 export const useOAuth = (config: OAuthConfig) => {
@@ -27,43 +86,6 @@ export const useOAuth = (config: OAuthConfig) => {
   const isOAuthCallback = () => {
     const path = window.location.pathname;
     return path.includes(`/oauth/${config.provider}`);
-  };
-
-  const handleCallback = async ({code, state}: OAuthCallbackParams) => {
-    try {
-      const storedState = window.sessionStorage.getItem('oauth_state');
-
-      if (!storedState || storedState !== state) {
-        console.error('Invalid OAuth state - potential CSRF attack');
-        appConfig.setLoggedInUser(null);
-        return;
-      }
-
-      window.sessionStorage.removeItem('oauth_state');
-      const newURL = `${window.location.protocol}//${window.location.host}/`;
-      window.history.pushState({}, '', newURL);
-
-      if (!code) {
-        throw new Error('No authorization code received');
-      }
-
-      if (config.provider === 'github') {
-        await apiClient.githubLogin(code);
-      } else {
-        await apiClient.googleLogin(code);
-      }
-      const response = await apiClient.getCurrentUser();
-      const username = response.data.attributes.username;
-      // Never another account's data kept here under the same name.
-      await claimData(username, response.data.id);
-
-      appConfig.setLoggedInUser(username);
-      appConfig.setIsStaff(response.data.attributes.is_staff);
-      navigate(userPath(username));
-    } catch (error: unknown) {
-      console.error(`${config.provider} authentication error:`, error);
-      appConfig.setLoggedInUser(null);
-    }
   };
 
   useEffect(() => {
@@ -84,12 +106,14 @@ export const useOAuth = (config: OAuthConfig) => {
         (config.scopeCheck ? config.scopeCheck(scope) : true));
 
     if (isValidCallback && isOAuthCallback()) {
-      handleCallback({code, scope, state}).catch((error: unknown) => {
-        console.error(
-          `Failed to finish ${config.provider} authentication:`,
-          error
-        );
-      });
+      completeOAuthCallback(config, appConfig, {code, state}).catch(
+        (error: unknown) => {
+          console.error(
+            `Failed to finish ${config.provider} authentication:`,
+            error
+          );
+        }
+      );
     }
   }, []);
 
@@ -97,30 +121,7 @@ export const useOAuth = (config: OAuthConfig) => {
     try {
       const state = uuidv4();
       window.sessionStorage.setItem('oauth_state', state);
-
-      const authUrl = new URL(config.authUrl);
-      const params = new URLSearchParams({
-        client_id: config.clientId,
-        state: state,
-        scope: config.scope,
-      });
-
-      if (config.provider === 'google') {
-        params.append('response_type', 'code');
-        if (config.redirectUrl) {
-          params.append('access_type', 'offline');
-          params.append('include_granted_scopes', 'true');
-          params.append('redirect_uri', config.redirectUrl);
-        }
-      } else if (config.provider === 'github') {
-        if (config.redirectUrl) {
-          params.append('redirect_uri', config.redirectUrl);
-        }
-      }
-
-      authUrl.search = params.toString();
-
-      window.location.assign(authUrl.toString());
+      window.location.assign(buildAuthUrl(config, state));
     } catch (error) {
       console.error(
         'Failed to use sessionStorage. OAuth flow cannot proceed.',

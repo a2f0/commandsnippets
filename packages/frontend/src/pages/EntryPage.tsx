@@ -23,7 +23,7 @@ import {
   userPath,
 } from '../lib/router/route';
 import {useAppState} from '../lib/state/appState';
-import {isLocalId} from '../lib/sync/outbox';
+import {isLocalId} from '../lib/sync/localIds';
 import type {SyncSession} from '../lib/sync/session';
 
 /** How long a copy shows as done. */

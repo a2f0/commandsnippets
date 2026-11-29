@@ -1,3 +1,4 @@
+import type {Tag} from '@commandsnippets/api-shared/responses';
 import {ThemeProvider} from '@mui/material/styles';
 import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -6,7 +7,6 @@ import {I18nextProvider} from 'react-i18next';
 import {describe, expect, it} from 'vitest';
 
 import {i18n} from '../../../../src/i18n/i18n';
-import type {ITagJsonApi} from '../../../../src/lib/api/responses/types';
 import {sortTags} from '../../../../src/lib/data/sort';
 import {TagsMenu} from '../../../../src/menu/tags/TagsMenu';
 import {darkTheme} from '../../../../src/theme/themes';
@@ -109,7 +109,7 @@ function sortItem(label: string, arrow: Arrow) {
 }
 
 /** `tags` as the tag list sorts them now. */
-function tagNames(tags: ITagJsonApi[]) {
+function tagNames(tags: Tag[]) {
   return sortTags(tags, store.tagSortOrder, '').map(t => t.attributes.name);
 }
 

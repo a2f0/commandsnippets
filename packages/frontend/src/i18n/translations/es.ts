@@ -240,7 +240,6 @@ export const es: I18NextTranslations = {
     close: 'Cerrar',
   },
   tags: {
-    createTag: 'Crear Etiqueta',
     deleteTag: 'Eliminar Etiqueta',
     editTag: 'Editar Etiqueta',
     confirmDeleteTag: '¿Está seguro de que desea eliminar esta etiqueta?',
@@ -254,8 +253,6 @@ export const es: I18NextTranslations = {
     entryLoadFailed:
       'Se interrumpió la carga. Se conservan las páginas guardadas.',
     retryEntryLoad: 'Reintentar',
-    createEntry: 'Crear Entrada',
-    deleteEntry: 'Eliminar Entrada',
     copyEntry: 'Copiar',
     shortcutKind: 'Atajo de teclado',
     shortcutPlaceholder: 'teclas: ctrl + b, c',

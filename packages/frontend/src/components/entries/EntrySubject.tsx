@@ -1,10 +1,10 @@
+import type {TextEntry} from '@commandsnippets/api-shared/responses';
 import React from 'react';
 import Highlighter from 'react-highlight-words';
-import type {ITextEntryJsonApi} from '../../lib/api/responses/types';
 import {useAppConfig} from '../../lib/state/appState';
 
 interface IProps {
-  object: ITextEntryJsonApi;
+  object: TextEntry;
 }
 
 const style = {
@@ -17,7 +17,7 @@ const EntrySubject = ({object}: IProps) => {
   return (
     <Highlighter
       style={style}
-      searchWords={[`${appConfig.entrySearchString}`]}
+      searchWords={[appConfig.entrySearchString]}
       autoEscape={true}
       textToHighlight={object.attributes.subject}
     />

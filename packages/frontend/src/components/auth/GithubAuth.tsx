@@ -27,18 +27,18 @@ const GithubAuth = () => {
     redirectUrl: getOAuthRedirectUrl('github'),
   });
 
+  if (isLoggedIn || isOAuthInProgress) {
+    return null;
+  }
+
   return (
-    <>
-      {!isLoggedIn && !isOAuthInProgress && (
-        <LoginButton
-          id="githubAuthButton"
-          onClick={initiateLogin}
-          startIcon={<GitHub />}
-        >
-          Login with GitHub
-        </LoginButton>
-      )}
-    </>
+    <LoginButton
+      id="githubAuthButton"
+      onClick={initiateLogin}
+      startIcon={<GitHub />}
+    >
+      Login with GitHub
+    </LoginButton>
   );
 };
 

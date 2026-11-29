@@ -1,6 +1,6 @@
+import type {TextEntry} from '@commandsnippets/api-shared/responses';
 import React from 'react';
 import {useTypedTranslation} from '../../i18n/hooks';
-import type {ITextEntryJsonApi} from '../../lib/api/responses/types';
 import {useOwner, useSession} from '../../lib/data/hooks';
 import {setEntryPublic} from '../../lib/data/writes';
 import {
@@ -24,7 +24,7 @@ interface IEntryContextMenu {
   /** Close the menu: the row forgets where it was opened. */
   onClose: () => void;
   id: string;
-  text_entry: ITextEntryJsonApi;
+  text_entry: TextEntry;
   handleRemoveFromListParent: () => void;
   handleNewEntryParent: () => void;
   handleBeginEditParent: () => void;

@@ -429,10 +429,6 @@ writing its type by hand.
   (`CODES.permissionDenied`), never on the detail.
 - `src/lib/api/baseUrl.ts` - the API URL for the environment, which
   `src/lib/environment.ts` derives from the page's hostname and port.
-- `src/lib/api/responses/types.ts` - the JSON:API resources as the store's
-  models hold them (`ITagJsonApi`, `ITextEntryJsonApi`, ...), derived from
-  api-shared's resource types. The models' `type`s are literals, so their
-  instances are these types.
 - **Query parameters** are api-shared's too: `TagListParams`,
   `TextEntryListParams`, `AdminUserListParams`, ... (from
   `@commandsnippets/api-shared/requests`), which name each collection's

@@ -1,10 +1,10 @@
+import type {Tag as TagResource} from '@commandsnippets/api-shared/responses';
 import {List} from '@mui/material';
 import {styled} from '@mui/material/styles';
 import React, {useCallback, useLayoutEffect, useRef, useState} from 'react';
 import {useDrop} from 'react-dnd';
 import {useContextMenu} from '../../hooks/useContextMenu';
 import {useListKeyboard} from '../../hooks/useListKeyboard';
-import type {ITagJsonApi} from '../../lib/api/responses/types';
 import {useReadOnly} from '../../lib/data/hooks';
 import {keyOfRow} from '../../lib/data/rowKey';
 import {beginInteraction, listKey} from '../../lib/metrics/timings';
@@ -24,7 +24,7 @@ const LeftToRight: React.FC<React.HTMLAttributes<HTMLDivElement>> = styled(
   direction: 'ltr',
 }));
 
-const nameOf = (tag: ITagJsonApi) => tag.attributes.name;
+const nameOf = (tag: TagResource) => tag.attributes.name;
 
 /**
  * The tag highlighted: the one chosen in the list (the arrow keys, a click)
@@ -33,13 +33,13 @@ const nameOf = (tag: ITagJsonApi) => tag.attributes.name;
  * same across renders: what it needs of the list it reads through a ref.
  */
 function useHighlightedTag(
-  tagsFromWrapper: ITagJsonApi[],
-  tags: readonly ITagJsonApi[]
+  tagsFromWrapper: TagResource[],
+  tags: readonly TagResource[]
 ) {
   const tagSelectedID = useAppState(state => state.tagSelectedID);
   const [chosen, setChosen] = useState<{
     id: string;
-    of: ITagJsonApi[];
+    of: TagResource[];
     selected: string;
   } | null>(null);
   const highlighted =
@@ -61,7 +61,7 @@ function useHighlightedTag(
 }
 
 interface IProps {
-  tagsFromWrapper: ITagJsonApi[];
+  tagsFromWrapper: TagResource[];
   username: string;
   /** Each tag's count of the kind shown, by id; null: its `entry_count`. */
   entryCounts: ReadonlyMap<string, number> | null;
@@ -130,7 +130,7 @@ const TagList = ({tagsFromWrapper, username, entryCounts}: IProps) => {
         onContextMenu={readOnly ? undefined : menu.onContextMenu}
       >
         <LeftToRight>
-          {tags.map((object: ITagJsonApi, i) => {
+          {tags.map((object: TagResource, i) => {
             return (
               <Tag
                 object={object}

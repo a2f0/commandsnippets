@@ -23,9 +23,7 @@ interface TabPanelProps {
   value: number;
 }
 
-const CustomTabPanel = React.memo((props: TabPanelProps) => {
-  const {children, value, index, ...other} = props;
-
+const CustomTabPanel = React.memo(({children, value, index}: TabPanelProps) => {
   return (
     <div
       role="tabpanel"
@@ -36,7 +34,6 @@ const CustomTabPanel = React.memo((props: TabPanelProps) => {
         height: '100%',
         backgroundColor: 'transparent',
       }}
-      {...other}
     >
       {value === index && <Box sx={{p: 2}}>{children}</Box>}
     </div>

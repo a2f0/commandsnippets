@@ -23,10 +23,9 @@ export const StyledTagButton = React.forwardRef<
     }: IButtonItemProps,
     ref
   ) => {
-    const refValue = ref;
     return (
       <Button
-        ref={refValue}
+        ref={ref}
         id={id}
         disabled={disabled}
         aria-busy={busy}

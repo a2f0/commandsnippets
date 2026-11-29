@@ -12,7 +12,7 @@ import {apiClient} from '../../src/lib/api/apiClient';
 import {ApiRequestError} from '../../src/lib/api/errors';
 import {createEntry, createTag} from '../../src/lib/data/writes';
 import {signedOutDataCleanedUp} from '../../src/lib/state/appState';
-import {isLocalId} from '../../src/lib/sync/outbox';
+import {isLocalId} from '../../src/lib/sync/localIds';
 import * as sessions from '../../src/lib/sync/session';
 import {syncSession} from '../../src/lib/sync/session';
 import * as syncReads from '../../src/lib/sync/sync';
