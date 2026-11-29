@@ -52,15 +52,21 @@ or `production`:
 | `sh scripts/deploy/putApiSecrets.sh <env>` | The API Worker's OAuth secrets, from `.secrets` |
 
 Each deploy installs the locked dependencies and refuses uncommitted or
-untracked files, and ignored `.env` files in the web app or website, which the
-builds would ship. Production also takes only the tip of `origin/main`, so a
-checkout that was not pulled cannot roll it back; check that commit's
-`CI gate` on `main` first, since `main` can be red. Pass `--rollback` to deploy
-an older commit of `origin/main` to production. A rollback keeps newer D1
-migrations, so the older API must work with the current schema; otherwise
-restore the database to the bookmark an API deploy printed, losing the writes
-since. The API's deploy prints a D1 Time Travel bookmark to restore from
-before it applies migrations (see
+untracked files, ignored `.env` files in the web app or website, and exported
+`VITE_*` or `PUBLIC_*` variables, all of which the builds would ship.
+Production also takes only the tip of `origin/main`, so a checkout that was not
+pulled cannot roll it back; check that commit's `CI gate` on `main` first,
+since `main` can be red.
+
+Pass `--rollback` to deploy an older commit of `origin/main` to production. A
+rollback keeps newer D1 migrations, so the older API must work with the current
+schema; otherwise restore the database to the bookmark an API deploy printed,
+losing the writes since.
+
+The API's deploy prints a D1 Time Travel bookmark to restore from before it
+applies migrations, which Wrangler lists and, in a terminal, asks to confirm.
+Staging takes any commit, so a branch's migrations reach the staging database
+before they merge (see
 [backend deployment](../packages/backend-v2/README.md#deployment)). Each
 package's deploy then waits (24 tries, 5 seconds apart) until its hostname
 serves this checkout: the API's `API-Version` header and the app's

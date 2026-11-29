@@ -1,29 +1,26 @@
 import {afterEach, expect, test} from 'bun:test';
-import {
-  chmodSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {
+  bunStub,
+  copyScripts,
+  installStubs,
+  removeTemporaryDirs,
+  runScript,
+  temporaryDir,
+} from '../testing/scriptStubs';
 
-const temporary: string[] = [];
-afterEach(() => {
-  for (const dir of temporary.splice(0)) {
-    rmSync(dir, {recursive: true, force: true});
-  }
-});
+afterEach(removeTemporaryDirs);
 
-/** The environment without Git's repository variables or the user's config. */
+/**
+ * The environment without Git's repository variables, the user's Git config,
+ * or variables the deploys refuse.
+ */
 const testEnv = {
   ...Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
+    Object.entries(process.env).filter(
+      ([name]) => !/^(GIT_|VITE_|PUBLIC_|DEPLOY_)/.test(name)
+    )
   ),
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_CONFIG_NOSYSTEM: '1',
@@ -36,18 +33,11 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 /**
- * Logs each call as `bun <dir>: <args>`, the directory relative to the
- * checkout, keeping what `secret bulk` reads from stdin. A package's deploy
- * pushes the clone at TEST_ADVANCE to origin's main, as a merge would.
+ * Keeps what `secret bulk` reads from stdin. A package's deploy pushes the
+ * clone at TEST_ADVANCE to origin's main, as a merge would.
  */
-const BUN_STUB = `#!/bin/sh
-dir=$(pwd -P | sed "s|^$TEST_REPO||; s|^/||")
-printf 'bun %s: %s\\n' "\${dir:-.}" "$*" >>"$TEST_DIR/calls"
-case "$*" in
-  *'secret bulk'*) cat >"$TEST_DIR/stdin" ;;
-  'run deploy:'*) [ -z "\${TEST_ADVANCE:-}" ] || git -C "$TEST_ADVANCE" push -q origin HEAD:refs/heads/main ;;
-esac
-`;
+const BUN_STUB = bunStub(`  *'secret bulk'*) cat >"$TEST_DIR/stdin" ;;
+  'run deploy:'*) [ -z "\${TEST_ADVANCE:-}" ] || git -C "$TEST_ADVANCE" push -q origin HEAD:refs/heads/main ;;`);
 
 /**
  * Logs each URL, failing for TEST_FAIL_URL. The API's healthcheck serves
@@ -85,8 +75,7 @@ interface Checkout {
  * commit is origin's main, with `bun` and `curl` stubs.
  */
 function checkout(): Checkout {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'deploy-test-')));
-  temporary.push(dir);
+  const dir = temporaryDir('deploy-test-');
   const origin = path.join(dir, 'origin.git');
   const repo = path.join(dir, 'repo');
   git(dir, 'init', '-q', '--bare', '-b', 'main', origin);
@@ -94,10 +83,7 @@ function checkout(): Checkout {
   git(repo, 'config', 'user.name', 'Test');
   git(repo, 'config', 'user.email', 'test@example.com');
   git(repo, 'remote', 'add', 'origin', origin);
-  cpSync(import.meta.dirname, path.join(repo, 'scripts/deploy'), {
-    recursive: true,
-    filter: source => !source.endsWith('.test.ts'),
-  });
+  copyScripts(import.meta.dirname, path.join(repo, 'scripts/deploy'));
   for (const [name, version] of [
     ['backend-v2', '1.2.3'],
     ['frontend', '4.5.6'],
@@ -111,14 +97,7 @@ function checkout(): Checkout {
   }
   commit(repo, 'chore: init');
   git(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
-  mkdirSync(path.join(dir, 'bin'));
-  for (const [name, body] of [
-    ['bun', BUN_STUB],
-    ['curl', CURL_STUB],
-  ] as const) {
-    writeFileSync(path.join(dir, 'bin', name), body);
-    chmodSync(path.join(dir, 'bin', name), 0o755);
-  }
+  installStubs(dir, {bun: BUN_STUB, curl: CURL_STUB});
   return {dir, repo};
 }
 
@@ -133,32 +112,18 @@ function run(
   args: readonly string[] = [],
   env: Record<string, string> = {}
 ) {
-  const result = Bun.spawnSync(
-    ['sh', path.join(repo, 'scripts/deploy', script), ...args],
-    {
-      cwd: dir,
-      env: {
-        ...testEnv,
-        PATH: `${path.join(dir, 'bin')}:${process.env['PATH']}`,
-        TEST_DIR: dir,
-        TEST_REPO: repo,
-        TEST_API_VERSION: '1.2.3',
-        TEST_APP_VERSION: '4.5.6',
-        DEPLOY_VERIFY_ATTEMPTS: '2',
-        DEPLOY_VERIFY_DELAY: '0',
-        ...env,
-      },
-    }
-  );
-  const calls = path.join(dir, 'calls');
-  return {
-    exitCode: result.exitCode,
-    stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
-    calls: existsSync(calls)
-      ? readFileSync(calls, 'utf8').trimEnd().split('\n')
-      : [],
-  };
+  return runScript(path.join(repo, 'scripts/deploy', script), args, {
+    dir,
+    repo,
+    env: {
+      ...testEnv,
+      TEST_API_VERSION: '1.2.3',
+      TEST_APP_VERSION: '4.5.6',
+      DEPLOY_VERIFY_ATTEMPTS: '2',
+      DEPLOY_VERIFY_DELAY: '0',
+      ...env,
+    },
+  });
 }
 
 const HOSTS = {
@@ -341,6 +306,18 @@ test('a deploy refuses an ignored .env file a build would read', () => {
   expect(result.stderr).toContain('!! packages/frontend/.env');
   expect(result.calls).toEqual([]);
 });
+
+test.each(['VITE_API_URL', 'PUBLIC_APP_URL'])(
+  'a deploy refuses an exported %s a build would read',
+  name => {
+    const result = run(checkout(), 'deployWebsite.sh', ['staging'], {
+      [name]: 'https://example.com',
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(`would read them: ${name}`);
+    expect(result.calls).toEqual([]);
+  }
+);
 
 test('a deploy sees untracked files that git status is set to hide', () => {
   const clone = checkout();
@@ -587,3 +564,41 @@ test('every root deploy and dev script runs a script that exists', () => {
     }).toEqual({name, exists: true});
   }
 });
+
+// The stubs answer any package script, so check the real manifests name the
+// ones the deploys and launchers run.
+test.each([
+  [
+    'backend-v2',
+    ['deploy:staging', 'deploy:production', 'dev', 'db:migrate:local'],
+  ],
+  [
+    'frontend',
+    [
+      'build:staging',
+      'build:production',
+      'deploy:staging',
+      'deploy:production',
+      'dev',
+    ],
+  ],
+  [
+    'website',
+    [
+      'build:staging',
+      'build:production',
+      'deploy:staging',
+      'deploy:production',
+      'dev',
+    ],
+  ],
+])(
+  'packages/%s has the scripts the deploys and launchers run',
+  (pkg, names) => {
+    const root = path.resolve(import.meta.dirname, '../..');
+    const {scripts} = JSON.parse(
+      readFileSync(path.join(root, 'packages', pkg, 'package.json'), 'utf8')
+    ) as {scripts: Record<string, string>};
+    expect(names.filter(name => !(name in scripts))).toEqual([]);
+  }
+);

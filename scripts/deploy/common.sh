@@ -63,12 +63,17 @@ deploy_fail() {
 }
 
 # A deploy ships the checkout as committed, so refuse uncommitted or untracked
-# files, which the builds would include, and ignored .env files, which Vite and
-# Astro would build in.
+# files, which the builds would include, ignored .env files, which Vite and
+# Astro would build in, and exported VITE_ or PUBLIC_ variables, which would
+# override the tracked .env.<mode> files.
 deploy_require_committed() {
   deploy_changes=$(git -C "$repo_root" status --porcelain --untracked-files=all)
   deploy_env_files=$(git -C "$repo_root" ls-files --others --ignored \
     --exclude-standard -- 'packages/frontend/.env*' 'packages/website/.env*')
+  deploy_env_vars=$(env | sed -n -E 's/^((VITE|PUBLIC)_[A-Za-z0-9_]*)=.*/\1/p' |
+    paste -sd ' ' -)
+  [ -z "$deploy_env_vars" ] ||
+    deploy_fail "unset these variables first; the builds would read them: $deploy_env_vars"
   [ -z "$deploy_changes$deploy_env_files" ] && return 0
   echo "$(basename -- "$0"): commit or move aside these files first; a deploy ships only committed code:" >&2
   [ -z "$deploy_changes" ] || printf '%s\n' "$deploy_changes" >&2
