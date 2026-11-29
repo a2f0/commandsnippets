@@ -32,7 +32,9 @@ application README for its test and deployment commands.
 
 ## Deploying
 
-Deploys run by hand from a checkout, since CI does not deploy (see
+Deploys run by hand from a checkout. CI deploys only the production API, and
+only while the `BACKEND_V2_DEPLOY` repository variable is `true`; then each
+push to `main` redeploys the API over a manual deploy or rollback (see
 [CI and merge requirements](../docs/ci-merge-gate.md)). Wrangler uses its own
 login (`bunx wrangler login`) or `CLOUDFLARE_API_TOKEN`. `<env>` is `staging`
 or `production`:
@@ -49,21 +51,29 @@ or `production`:
 | `sh scripts/deploy/putApiSecrets.sh <env>` | The API Worker's OAuth secrets, from `.secrets` |
 
 Each deploy installs the locked dependencies and refuses uncommitted or
-untracked files, which the builds would ship. Production also takes only the
-tip of `origin/main`, so a checkout that was not pulled cannot roll it back;
-check that commit's `CI gate` on `main` first, since `main` can be red. Pass
-`--rollback` to deploy an older commit of `origin/main` to production. The
-API's deploy prints a D1 Time Travel bookmark to restore from before it applies
-migrations (see
+untracked files, and ignored `.env` files in the web app or website, which the
+builds would ship. Production also takes only the tip of `origin/main`, so a
+checkout that was not pulled cannot roll it back; check that commit's
+`CI gate` on `main` first, since `main` can be red. Pass `--rollback` to deploy
+an older commit of `origin/main` to production. A rollback keeps newer D1
+migrations, so the older API must work with the current schema; otherwise
+restore the database to the bookmark an API deploy printed, losing the writes
+since. The API's deploy prints a D1 Time Travel bookmark to restore from
+before it applies migrations (see
 [backend deployment](../packages/backend-v2/README.md#deployment)). Each
 package's deploy then waits, for about two minutes at most, until its hostname
 serves this checkout: the API's `API-Version` header and the app's
 `data-version` match their package versions, and the website's pages load.
+A release that leaves a package's version alone (one that changes only
+`packages/api-shared`, say) passes that package's check at once, so the checks
+show which version is live, not that the newest build is.
 
 The full deploy goes API first, so no client runs ahead of the API it calls;
 then the website, whose preview image the app's pages name; then the web app.
-A failed step stops the rest, and every step is safe to rerun, so fix the
-failure and run the deploy again. When a release removes something from the API
+A full deploy checks the checkout and installs once, then takes that commit
+through every step, even if `origin/main` moves meanwhile. A failed step stops
+the rest, and every step is safe to rerun, so fix the failure and run the
+deploy again. When a release removes something from the API
 that older app builds read, deploy the app alone first.
 
 `--dry-run`, on any deploy, installs the locked dependencies, builds every

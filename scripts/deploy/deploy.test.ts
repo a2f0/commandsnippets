@@ -37,12 +37,16 @@ function git(cwd: string, ...args: string[]): string {
 
 /**
  * Logs each call as `bun <dir>: <args>`, the directory relative to the
- * checkout, keeping what `secret bulk` reads from stdin.
+ * checkout, keeping what `secret bulk` reads from stdin. A package's deploy
+ * pushes the clone at TEST_ADVANCE to origin's main, as a merge would.
  */
 const BUN_STUB = `#!/bin/sh
 dir=$(pwd -P | sed "s|^$TEST_REPO||; s|^/||")
 printf 'bun %s: %s\\n' "\${dir:-.}" "$*" >>"$TEST_DIR/calls"
-case "$*" in *'secret bulk'*) cat >"$TEST_DIR/stdin" ;; esac
+case "$*" in
+  *'secret bulk'*) cat >"$TEST_DIR/stdin" ;;
+  'run deploy:'*) [ -z "\${TEST_ADVANCE:-}" ] || git -C "$TEST_ADVANCE" push -q origin HEAD:refs/heads/main ;;
+esac
 `;
 
 /**
@@ -175,21 +179,18 @@ const wrangler = (pkg: string, env: string, args: string) =>
 
 const INSTALL = 'bun .: install --frozen-lockfile';
 
-/** The calls of a full deploy to one environment. */
+/** The calls of a full deploy to one environment, after its install. */
 function deployCalls(env: 'staging' | 'production'): string[] {
   const hosts = HOSTS[env];
   return [
-    INSTALL,
     wrangler('backend-v2', env, 'd1 time-travel info DB'),
     wrangler('backend-v2', env, 'd1 migrations apply DB --remote'),
     `bun packages/backend-v2: run deploy:${env}`,
     `curl ${hosts.api}/healthcheck`,
-    INSTALL,
     `bun packages/website: run deploy:${env}`,
     `curl ${hosts.website}/`,
     `curl ${hosts.website}/privacy/`,
     `curl ${hosts.website}/terms/`,
-    INSTALL,
     `bun packages/frontend: run deploy:${env}`,
     `curl ${hosts.app}/`,
   ];
@@ -201,19 +202,16 @@ test('a dry run builds and bundles everything and uploads nothing', () => {
   writeFileSync(path.join(clone.repo, 'untracked'), '');
   const result = run(clone, 'deployStaging.sh', ['--dry-run']);
   expect(result.exitCode).toBe(0);
-  expect(result.calls).toEqual(dryRunCalls('staging'));
+  expect(result.calls).toEqual([INSTALL, ...dryRunCalls('staging')]);
 });
 
-/** The calls of a dry run of a full deploy to one environment. */
+/** The calls of a dry run of a full deploy to one environment, after its install. */
 function dryRunCalls(env: string): string[] {
   return [
-    INSTALL,
     wrangler('backend-v2', env, 'd1 migrations list DB --remote'),
     wrangler('backend-v2', env, 'deploy --dry-run'),
-    INSTALL,
     `bun packages/website: run build:${env}`,
     wrangler('website', env, 'deploy --dry-run'),
-    INSTALL,
     `bun packages/frontend: run build:${env}`,
     wrangler('frontend', env, 'deploy --dry-run'),
   ];
@@ -226,14 +224,14 @@ test('staging takes any committed checkout, a package at a time', () => {
   const result = run(clone, 'deployStaging.sh');
   expect(result.stderr).toBe('');
   expect(result.exitCode).toBe(0);
-  expect(result.calls).toEqual(deployCalls('staging'));
+  expect(result.calls).toEqual([INSTALL, ...deployCalls('staging')]);
 });
 
 test('production takes the tip of origin/main', () => {
   const result = run(checkout(), 'deployProduction.sh');
   expect(result.stderr).toBe('');
   expect(result.exitCode).toBe(0);
-  expect(result.calls).toEqual(deployCalls('production'));
+  expect(result.calls).toEqual([INSTALL, ...deployCalls('production')]);
 });
 
 /** A clone whose HEAD is one commit behind origin's main. */
@@ -258,7 +256,7 @@ test('production takes an older commit of origin/main with --rollback', () => {
   const result = run(behindMain(), 'deployProduction.sh', ['--rollback']);
   expect(result.exitCode).toBe(0);
   expect(result.stdout).toContain('Rolling production back to');
-  expect(result.calls).toEqual(deployCalls('production'));
+  expect(result.calls).toEqual([INSTALL, ...deployCalls('production')]);
 });
 
 test('production refuses a commit that is not on origin/main', () => {
@@ -267,6 +265,68 @@ test('production refuses a commit that is not on origin/main', () => {
   const result = run(clone, 'deployProduction.sh');
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain('only commits on origin/main');
+  expect(result.calls).toEqual([]);
+});
+
+// Later steps take the commit the deploy checked, though main moved on.
+test('a production deploy finishes after origin/main moves on', () => {
+  const clone = checkout();
+  const other = path.join(clone.dir, 'other');
+  git(clone.dir, 'clone', '-q', path.join(clone.dir, 'origin.git'), other);
+  git(other, 'config', 'user.name', 'Test');
+  git(other, 'config', 'user.email', 'test@example.com');
+  commit(other, 'feat: merged meanwhile');
+  const result = run(clone, 'deployProduction.sh', [], {TEST_ADVANCE: other});
+  expect(result.exitCode).toBe(0);
+  expect(result.calls).toEqual([INSTALL, ...deployCalls('production')]);
+  expect(git(clone.repo, 'ls-remote', 'origin', 'refs/heads/main')).toStartWith(
+    git(other, 'rev-parse', 'HEAD')
+  );
+});
+
+test('one package takes an older production commit with --rollback', () => {
+  const result = run(behindMain(), 'deployApi.sh', [
+    'production',
+    '--rollback',
+  ]);
+  expect(result.exitCode).toBe(0);
+  expect(result.calls).toEqual([
+    INSTALL,
+    ...deployCalls('production').slice(0, 4),
+  ]);
+});
+
+test('a --rollback dry run checks nothing and uploads nothing', () => {
+  const result = run(behindMain(), 'deployProduction.sh', [
+    '--rollback',
+    '--dry-run',
+  ]);
+  expect(result.exitCode).toBe(0);
+  expect(result.calls).toEqual([INSTALL, ...dryRunCalls('production')]);
+});
+
+test('a deploy refuses an ignored .env file a build would read', () => {
+  const clone = checkout();
+  writeFileSync(
+    path.join(clone.repo, 'packages/frontend/.gitignore'),
+    '.env\n'
+  );
+  commit(clone.repo, 'chore: ignore .env');
+  writeFileSync(path.join(clone.repo, 'packages/frontend/.env'), 'VITE_X=1\n');
+  const result = run(clone, 'deployApp.sh', ['staging']);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('!! packages/frontend/.env');
+  expect(result.calls).toEqual([]);
+});
+
+test('a deploy sees untracked files that git status is set to hide', () => {
+  const clone = checkout();
+  git(clone.repo, 'config', 'status.showUntrackedFiles', 'no');
+  mkdirSync(path.join(clone.repo, 'packages/frontend/src'));
+  writeFileSync(path.join(clone.repo, 'packages/frontend/src/stray.ts'), '');
+  const result = run(clone, 'deployStaging.sh');
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('packages/frontend/src/stray.ts');
   expect(result.calls).toEqual([]);
 });
 
@@ -311,7 +371,8 @@ test('an API that never serves the new version stops the deploy', () => {
     `FAIL: ${HOSTS.staging.api} serves API-Version 1.2.3`
   );
   expect(result.calls).toEqual([
-    ...deployCalls('staging').slice(0, 5),
+    INSTALL,
+    ...deployCalls('staging').slice(0, 4),
     `curl ${HOSTS.staging.api}/healthcheck`,
   ]);
 });
@@ -361,6 +422,7 @@ test('deployEverything deploys staging, then production', () => {
   const result = run(checkout(), 'deployEverything.sh');
   expect(result.exitCode).toBe(0);
   expect(result.calls).toEqual([
+    INSTALL,
     ...deployCalls('staging'),
     ...deployCalls('production'),
   ]);
@@ -370,6 +432,7 @@ test('deployEverything --dry-run dry-runs staging, then production', () => {
   const result = run(checkout(), 'deployEverything.sh', ['--dry-run']);
   expect(result.exitCode).toBe(0);
   expect(result.calls).toEqual([
+    INSTALL,
     ...dryRunCalls('staging'),
     ...dryRunCalls('production'),
   ]);
@@ -380,6 +443,7 @@ test('deployEverything --rollback rolls back staging, then production', () => {
   const result = run(behindMain(), 'deployEverything.sh', ['--rollback']);
   expect(result.exitCode).toBe(0);
   expect(result.calls).toEqual([
+    INSTALL,
     ...deployCalls('staging'),
     ...deployCalls('production'),
   ]);
@@ -399,6 +463,11 @@ test.each([
   ['deployStaging.sh', ['production'], 'not staging and production'],
   ['deployStaging.sh', ['--rollback'], '--rollback is for production'],
   ['deployEverything.sh', ['staging'], 'takes no environment'],
+  [
+    'putApiSecrets.sh',
+    ['production', '--rollback'],
+    'unknown argument: --rollback',
+  ],
   ['verifyDeployment.sh', ['staging', 'db'], 'unknown argument: db'],
   [
     'verifyDeployment.sh',
@@ -417,7 +486,9 @@ test.each([
 test('--help prints usage', () => {
   const result = run(checkout(), 'deployProduction.sh', ['--help']);
   expect(result.exitCode).toBe(0);
-  expect(result.stdout).toContain('Usage: deployProduction.sh [--dry-run]');
+  expect(result.stdout).toContain(
+    'Usage: deployProduction.sh [--dry-run] [--rollback]'
+  );
   expect(result.calls).toEqual([]);
 });
 

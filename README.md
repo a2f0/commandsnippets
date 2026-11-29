@@ -71,11 +71,12 @@ deployment.
 
 ## Deploying
 
-Deploys run by hand from a checkout: `bun run deploy:staging` deploys the API,
-the website and the web app to staging, and `bun run deploy:production` does
-the same for the tip of `origin/main`. Each checks the live hostnames before
-it finishes. See [deploying](scripts/README.md#deploying) for single-package
-deploys, dry runs and the API's secrets.
+Deploys run by hand from a checkout (CI deploys only the production API, and
+only when configured): `bun run deploy:staging` deploys the API, the website
+and the web app to staging, and `bun run deploy:production` does the same for
+the tip of `origin/main`. Each checks the live hostnames before it finishes.
+See [deploying](scripts/README.md#deploying) for single-package deploys,
+rollbacks, dry runs and the API's secrets.
 
 ## Documentation
 

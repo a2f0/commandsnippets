@@ -63,16 +63,23 @@ deploy_fail() {
 }
 
 # A deploy ships the checkout as committed, so refuse uncommitted or untracked
-# files, which the builds would include. Production takes the tip of
-# origin/main, which merged through a pull request, so a checkout that was not
-# pulled cannot roll it back; an older commit of origin/main needs --rollback.
-deploy_require_checkout() {
-  if [ -n "$(git -C "$repo_root" status --porcelain)" ]; then
-    echo "$(basename -- "$0"): commit or remove these files first; a deploy ships only committed code:" >&2
-    git -C "$repo_root" status --short >&2
-    exit 1
-  fi
-  [ "$environment" = production ] || return 0
+# files, which the builds would include, and ignored .env files, which Vite and
+# Astro would build in.
+deploy_require_committed() {
+  deploy_changes=$(git -C "$repo_root" status --porcelain --untracked-files=all)
+  deploy_env_files=$(git -C "$repo_root" ls-files --others --ignored \
+    --exclude-standard -- 'packages/frontend/.env*' 'packages/website/.env*')
+  [ -z "$deploy_changes$deploy_env_files" ] && return 0
+  echo "$(basename -- "$0"): commit or move aside these files first; a deploy ships only committed code:" >&2
+  [ -z "$deploy_changes" ] || printf '%s\n' "$deploy_changes" >&2
+  [ -z "$deploy_env_files" ] || printf '%s\n' "$deploy_env_files" | sed 's/^/!! /' >&2
+  exit 1
+}
+
+# Production takes the tip of origin/main, which merged through a pull request,
+# so a checkout that was not pulled cannot roll it back; an older commit of
+# origin/main needs --rollback.
+deploy_require_main() {
   git -C "$repo_root" fetch --quiet origin main
   deploy_head=$(git -C "$repo_root" rev-parse --short HEAD)
   deploy_main=$(git -C "$repo_root" rev-parse --short FETCH_HEAD)
@@ -84,12 +91,25 @@ deploy_require_checkout() {
   echo "Rolling production back to $deploy_head; origin/main is at $deploy_main."
 }
 
-# Check the checkout (unless this is a dry run), then install the locked
+# Check the checkout (unless this is a dry run) and install the locked
 # dependencies, so a checkout pulled without an install cannot build with stale
-# ones.
+# ones. A run does this once: it pins the commit it checked in
+# DEPLOY_CHECKED_COMMIT for the steps it starts, so origin/main moving during a
+# full deploy cannot stop its later steps. Each step still refuses files
+# changed since.
 deploy_prepare() {
-  [ "$dry_run" = 1 ] || deploy_require_checkout
+  deploy_commit=$(git -C "$repo_root" rev-parse HEAD)
+  if [ "${DEPLOY_CHECKED_COMMIT:-}" = "$deploy_commit" ]; then
+    [ "$dry_run" = 1 ] || deploy_require_committed
+    return 0
+  fi
+  if [ "$dry_run" = 0 ]; then
+    deploy_require_committed
+    [ "$environment" != production ] || deploy_require_main
+  fi
   (cd "$repo_root" && bun install --frozen-lockfile)
+  DEPLOY_CHECKED_COMMIT=$deploy_commit
+  export DEPLOY_CHECKED_COMMIT
 }
 
 # Build a static package (the web app or the website) for $environment and
@@ -128,6 +148,7 @@ deploy_step() {
 # next starts, so a failure stops the rest.
 deploy_all() {
   deploy_all_started=$(date +%s)
+  deploy_prepare
   deploy_step API deployApi.sh
   deploy_step Website deployWebsite.sh
   deploy_step 'Web app' deployApp.sh

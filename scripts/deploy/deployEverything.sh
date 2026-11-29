@@ -7,7 +7,7 @@ set -eu
 
 usage() {
   cat <<USAGE
-Usage: $(basename -- "$0") [--dry-run]
+Usage: $(basename -- "$0") [--dry-run] [--rollback]
 
 Runs deployStaging.sh, then deployProduction.sh, so production gets the commit
 staging just took, and only once staging's checks have passed. The commit must
@@ -26,7 +26,8 @@ for arg in "$@"; do
   esac
 done
 deploy_args production "$@"
-[ "$dry_run" = 1 ] || deploy_require_checkout
+# Check and install once, as production requires; both deploys take this commit.
+deploy_prepare
 set --
 [ "$dry_run" = 0 ] || set -- --dry-run
 # Staging takes any commit, so only production needs --rollback.

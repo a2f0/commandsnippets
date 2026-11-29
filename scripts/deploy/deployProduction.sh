@@ -7,7 +7,7 @@ set -eu
 
 usage() {
   cat <<USAGE
-Usage: $(basename -- "$0") [--dry-run]
+Usage: $(basename -- "$0") [--dry-run] [--rollback]
 
 Deploys the API (deployApi.sh), then the website (deployWebsite.sh), then the
 web app (deployApp.sh) to production, each checked on its public hostname before
@@ -16,7 +16,9 @@ run this again. Production takes the tip of origin/main, so pull first.
 
   --dry-run   Build and bundle everything and list the API's unapplied
               migrations; upload nothing.
-  --rollback  Deploy a commit older than origin/main's tip.
+  --rollback  Deploy a commit older than origin/main's tip. Newer D1
+              migrations stay applied, so the older build must work with
+              the current schema.
 USAGE
 }
 

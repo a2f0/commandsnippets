@@ -502,7 +502,7 @@ Deploys use Wrangler's login (`bunx wrangler login`, `--device` over SSH) or
 `wrangler.jsonc`).
 
 Each release goes to staging and then production, from the repository root (CI
-does not deploy; see below, and
+deploys only when configured; see below, and
 [deploying](../../scripts/README.md#deploying) for the checks every deploy
 makes and its `--dry-run`):
 

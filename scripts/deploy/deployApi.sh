@@ -7,7 +7,7 @@ set -eu
 
 usage() {
   cat <<USAGE
-Usage: $(basename -- "$0") <staging|production> [--dry-run]
+Usage: $(basename -- "$0") <staging|production> [--dry-run] [--rollback]
 
 Prints a D1 Time Travel bookmark to restore from, applies the D1 migrations,
 deploys the API Worker, and waits until the environment's API serves this
@@ -17,6 +17,8 @@ still running (packages/backend-v2/README.md#deployment).
   --dry-run   List the unapplied migrations and bundle the Worker; change
               nothing.
   --rollback  Deploy a commit older than origin/main's tip to production.
+              Newer D1 migrations stay applied, so the older build must
+              work with the current schema.
 USAGE
 }
 
