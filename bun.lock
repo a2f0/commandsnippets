@@ -33,7 +33,7 @@
     },
     "packages/backend-v2": {
       "name": "commandsnippets-backend-v2",
-      "version": "0.2.49",
+      "version": "0.2.50",
       "dependencies": {
         "@commandsnippets/api-shared": "workspace:*",
         "drizzle-orm": "0.45.4",
