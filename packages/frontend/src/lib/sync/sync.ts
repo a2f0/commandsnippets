@@ -427,16 +427,17 @@ export interface SyncEngine {
  * a collection sync), and across tabs by the Web Lock `lockName`, so the
  * answers and pages are stored in the order they were read.
  */
-export function createSyncEngine(
+type ExclusiveRunner = <T>(task: () => Promise<T>) => Promise<T>;
+
+/** Serialize tasks in this tab and across tabs via Web Locks, resetting on drift. */
+function createExclusiveRunner(
   db: CommandsnippetsDatabase,
   api: SyncApi,
   lockName: string,
-  owner: string,
-  writes: OutboxApi | null = null
-): SyncEngine {
+  owner: string
+): ExclusiveRunner {
   let queue: Promise<unknown> = Promise.resolve();
-  let tagSyncsWaiting = 0;
-  const exclusive = <T>(task: () => Promise<T>): Promise<T> => {
+  return <T>(task: () => Promise<T>): Promise<T> => {
     const locks = globalThis.navigator?.locks;
     const checked = async () => {
       try {
@@ -458,24 +459,20 @@ export function createSyncEngine(
     queue = result.catch(() => undefined);
     return result;
   };
-  const syncAllToTheEnd = (): Promise<void> =>
-    exclusive(() => syncAll(db, api, owner, () => tagSyncsWaiting > 0))
-      .then(done => (done ? undefined : syncAllToTheEnd()))
-      .catch((error: unknown) => {
-        if (
-          (error instanceof PublicViewChangedError && error.restart) ||
-          error instanceof DataVersionChangedError
-        ) {
-          return syncAllToTheEnd();
-        }
-        throw error;
-      });
-  // One flush at a time; one asked for while it runs runs again after it, so
-  // a write queued meanwhile is sent.
+}
+
+/** One coalesced outbox flush at a time, binding the account before sending. */
+function createOutboxFlusher(
+  db: CommandsnippetsDatabase,
+  api: SyncApi,
+  owner: string,
+  writes: OutboxApi | null,
+  exclusive: ExclusiveRunner
+): () => Promise<void> {
   let flushing: Promise<void> | null = null;
   let bound = false;
   let flushAgain = false;
-  const flush = (): Promise<void> => {
+  return (): Promise<void> => {
     if (writes === null) {
       return Promise.resolve();
     }
@@ -508,6 +505,30 @@ export function createSyncEngine(
       });
     return flushing;
   };
+}
+
+export function createSyncEngine(
+  db: CommandsnippetsDatabase,
+  api: SyncApi,
+  lockName: string,
+  owner: string,
+  writes: OutboxApi | null = null
+): SyncEngine {
+  let tagSyncsWaiting = 0;
+  const exclusive = createExclusiveRunner(db, api, lockName, owner);
+  const syncAllToTheEnd = (): Promise<void> =>
+    exclusive(() => syncAll(db, api, owner, () => tagSyncsWaiting > 0))
+      .then(done => (done ? undefined : syncAllToTheEnd()))
+      .catch((error: unknown) => {
+        if (
+          (error instanceof PublicViewChangedError && error.restart) ||
+          error instanceof DataVersionChangedError
+        ) {
+          return syncAllToTheEnd();
+        }
+        throw error;
+      });
+  const flush = createOutboxFlusher(db, api, owner, writes, exclusive);
   return {
     flush,
     adopt: async version => {
