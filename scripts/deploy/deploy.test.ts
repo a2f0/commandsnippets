@@ -1,0 +1,363 @@
+import {afterEach, expect, test} from 'bun:test';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+
+const temporary: string[] = [];
+afterEach(() => {
+  for (const dir of temporary.splice(0)) {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+/** The environment without Git's repository variables or the user's config. */
+const testEnv = {
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
+  ),
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+};
+
+function git(cwd: string, ...args: string[]): string {
+  const result = Bun.spawnSync(['git', ...args], {cwd, env: testEnv});
+  expect(result.exitCode).toBe(0);
+  return result.stdout.toString().trim();
+}
+
+/**
+ * Logs each call as `bun <package dir>: <args>`, keeping what `secret bulk`
+ * reads from stdin.
+ */
+const BUN_STUB = `#!/bin/sh
+printf 'bun %s: %s\\n' "$(pwd -P | sed "s|^$TEST_REPO/||")" "$*" >>"$TEST_DIR/calls"
+case "$*" in *'secret bulk'*) cat >"$TEST_DIR/stdin" ;; esac
+`;
+
+/**
+ * Logs each URL. The API's healthcheck serves TEST_API_VERSION, after
+ * TEST_STALE_CALLS calls that serve an older one, and the app's page
+ * TEST_APP_VERSION.
+ */
+const CURL_STUB = `#!/bin/sh
+for arg; do url=$arg; done
+printf 'curl %s\\n' "$url" >>"$TEST_DIR/calls"
+case "$url" in
+  */healthcheck)
+    count=$(($(cat "$TEST_DIR/count" 2>/dev/null || echo 0) + 1))
+    echo "$count" >"$TEST_DIR/count"
+    version=$TEST_API_VERSION
+    [ "$count" -gt "\${TEST_STALE_CALLS:-0}" ] || version=0.0.1
+    printf 'HTTP/2 200\\r\\nAPI-Version: %s\\r\\n\\r\\n' "$version"
+    ;;
+  https://app*) printf '<html lang="en" data-version="%s">' "$TEST_APP_VERSION" ;;
+esac
+`;
+
+interface Checkout {
+  readonly dir: string;
+  readonly repo: string;
+}
+
+/**
+ * A clone holding the deploy scripts and the packages' manifests, whose one
+ * commit is origin's main, with `bun` and `curl` stubs.
+ */
+function checkout(): Checkout {
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'deploy-test-')));
+  temporary.push(dir);
+  const origin = path.join(dir, 'origin.git');
+  const repo = path.join(dir, 'repo');
+  git(dir, 'init', '-q', '--bare', '-b', 'main', origin);
+  git(dir, 'init', '-q', '-b', 'main', repo);
+  git(repo, 'config', 'user.name', 'Test');
+  git(repo, 'config', 'user.email', 'test@example.com');
+  git(repo, 'remote', 'add', 'origin', origin);
+  cpSync(import.meta.dirname, path.join(repo, 'scripts/deploy'), {
+    recursive: true,
+    filter: source => !source.endsWith('.test.ts'),
+  });
+  for (const [name, version] of [
+    ['backend-v2', '1.2.3'],
+    ['frontend', '4.5.6'],
+    ['website', undefined],
+  ] as const) {
+    mkdirSync(path.join(repo, 'packages', name), {recursive: true});
+    writeFileSync(
+      path.join(repo, 'packages', name, 'package.json'),
+      JSON.stringify({name, version})
+    );
+  }
+  commit(repo, 'chore: init');
+  git(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
+  mkdirSync(path.join(dir, 'bin'));
+  for (const [name, body] of [
+    ['bun', BUN_STUB],
+    ['curl', CURL_STUB],
+  ] as const) {
+    writeFileSync(path.join(dir, 'bin', name), body);
+    chmodSync(path.join(dir, 'bin', name), 0o755);
+  }
+  return {dir, repo};
+}
+
+function commit(repo: string, message: string): void {
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '--allow-empty', '-m', message);
+}
+
+function run(
+  {dir, repo}: Checkout,
+  script: string,
+  args: readonly string[] = [],
+  env: Record<string, string> = {}
+) {
+  const result = Bun.spawnSync(
+    ['sh', path.join(repo, 'scripts/deploy', script), ...args],
+    {
+      cwd: dir,
+      env: {
+        ...testEnv,
+        PATH: `${path.join(dir, 'bin')}:${process.env['PATH']}`,
+        TEST_DIR: dir,
+        TEST_REPO: repo,
+        TEST_API_VERSION: '1.2.3',
+        TEST_APP_VERSION: '4.5.6',
+        DEPLOY_VERIFY_ATTEMPTS: '2',
+        DEPLOY_VERIFY_DELAY: '0',
+        ...env,
+      },
+    }
+  );
+  const calls = path.join(dir, 'calls');
+  return {
+    exitCode: result.exitCode,
+    stdout: result.stdout.toString(),
+    stderr: result.stderr.toString(),
+    calls: existsSync(calls)
+      ? readFileSync(calls, 'utf8').trimEnd().split('\n')
+      : [],
+  };
+}
+
+const HOSTS = {
+  staging: {
+    api: 'https://api-staging.commandsnippets.com',
+    website: 'https://website-staging.commandsnippets.com',
+    app: 'https://app-staging.commandsnippets.com',
+  },
+  production: {
+    api: 'https://api.commandsnippets.com',
+    website: 'https://commandsnippets.com',
+    app: 'https://app.commandsnippets.com',
+  },
+};
+
+const wrangler = (pkg: string, env: string, args: string) =>
+  `bun packages/${pkg}: x --no-install wrangler ${args} --env ${env}`;
+
+/** The calls of a full deploy to one environment. */
+function deployCalls(env: 'staging' | 'production'): string[] {
+  const hosts = HOSTS[env];
+  return [
+    wrangler('backend-v2', env, 'd1 time-travel info DB'),
+    wrangler('backend-v2', env, 'd1 migrations apply DB --remote'),
+    `bun packages/backend-v2: run deploy:${env}`,
+    `curl ${hosts.api}/healthcheck`,
+    `bun packages/website: run deploy:${env}`,
+    `curl ${hosts.website}/`,
+    `curl ${hosts.website}/privacy/`,
+    `curl ${hosts.website}/terms/`,
+    `bun packages/frontend: run deploy:${env}`,
+    `curl ${hosts.app}/`,
+  ];
+}
+
+// Dry runs skip the checkout checks: they upload nothing.
+test('a dry run builds and bundles everything and uploads nothing', () => {
+  const clone = checkout();
+  writeFileSync(path.join(clone.repo, 'untracked'), '');
+  const result = run(clone, 'deployStaging.sh', ['--dry-run']);
+  expect(result.exitCode).toBe(0);
+  expect(result.calls).toEqual([
+    wrangler('backend-v2', 'staging', 'd1 migrations list DB --remote'),
+    wrangler('backend-v2', 'staging', 'deploy --dry-run'),
+    'bun packages/website: run build:staging',
+    wrangler('website', 'staging', 'deploy --dry-run'),
+    'bun packages/frontend: run build:staging',
+    wrangler('frontend', 'staging', 'deploy --dry-run'),
+  ]);
+});
+
+test('staging takes any committed checkout, a package at a time', () => {
+  const clone = checkout();
+  git(clone.repo, 'switch', '-q', '-c', 'feat/unmerged');
+  commit(clone.repo, 'feat: unmerged');
+  const result = run(clone, 'deployStaging.sh');
+  expect(result.stderr).toBe('');
+  expect(result.exitCode).toBe(0);
+  expect(result.calls).toEqual(deployCalls('staging'));
+});
+
+test('production takes any commit on origin/main, including an older one', () => {
+  const clone = checkout();
+  commit(clone.repo, 'feat: newer');
+  git(clone.repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
+  git(clone.repo, 'switch', '-q', '--detach', 'HEAD~1');
+  const result = run(clone, 'deployProduction.sh');
+  expect(result.exitCode).toBe(0);
+  expect(result.calls).toEqual(deployCalls('production'));
+});
+
+test('production refuses a commit that is not on origin/main', () => {
+  const clone = checkout();
+  commit(clone.repo, 'feat: unmerged');
+  const result = run(clone, 'deployProduction.sh');
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('only commits on origin/main');
+  expect(result.calls).toEqual([]);
+});
+
+test.each([
+  ['deployStaging.sh', 'an untracked file', 'notes.txt'],
+  ['deployApi.sh', 'an untracked file', 'notes.txt'],
+  ['deployWebsite.sh', 'an untracked file', 'notes.txt'],
+  ['deployApp.sh', 'a changed file', 'packages/frontend/package.json'],
+])('%s refuses %s', (script, _kind, file) => {
+  const clone = checkout();
+  writeFileSync(path.join(clone.repo, file), '{}');
+  const result = run(clone, script, ['staging']);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain(file);
+  expect(result.calls).toEqual([]);
+});
+
+test('the API check waits for the new version to reach the edge', () => {
+  const result = run(checkout(), 'verifyDeployment.sh', ['staging', 'api'], {
+    TEST_STALE_CALLS: '1',
+  });
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr).toContain('serves API-Version 0.0.1, not 1.2.3 yet');
+  expect(result.calls).toEqual([
+    `curl ${HOSTS.staging.api}/healthcheck`,
+    `curl ${HOSTS.staging.api}/healthcheck`,
+  ]);
+});
+
+test('an API that never serves the new version stops the deploy', () => {
+  const result = run(checkout(), 'deployStaging.sh', [], {
+    TEST_STALE_CALLS: '2',
+  });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain(
+    `FAIL: ${HOSTS.staging.api} serves API-Version 1.2.3`
+  );
+  expect(result.calls).toEqual([
+    ...deployCalls('staging').slice(0, 4),
+    `curl ${HOSTS.staging.api}/healthcheck`,
+  ]);
+});
+
+test('the app check fails while the app serves another build', () => {
+  const result = run(checkout(), 'verifyDeployment.sh', ['production', 'app'], {
+    TEST_APP_VERSION: '4.5.5',
+  });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('does not serve version 4.5.6 yet');
+});
+
+test('deployEverything deploys staging, then production', () => {
+  const result = run(checkout(), 'deployEverything.sh');
+  expect(result.exitCode).toBe(0);
+  expect(result.calls).toEqual([
+    ...deployCalls('staging'),
+    ...deployCalls('production'),
+  ]);
+});
+
+test('deployEverything refuses before staging what production would', () => {
+  const clone = checkout();
+  commit(clone.repo, 'feat: unmerged');
+  const result = run(clone, 'deployEverything.sh');
+  expect(result.exitCode).toBe(1);
+  expect(result.calls).toEqual([]);
+});
+
+test.each([
+  ['deployApi.sh', [], 'name an environment'],
+  ['deployApp.sh', ['prod'], 'unknown argument: prod'],
+  ['deployStaging.sh', ['production'], 'not staging and production'],
+  ['verifyDeployment.sh', ['staging', 'db'], 'unknown argument: db'],
+  ['putApiSecrets.sh', ['--force'], 'unknown argument: --force'],
+])('%s %j is a usage error', (script, args, message) => {
+  const result = run(checkout(), script, args);
+  expect(result.exitCode).toBe(2);
+  expect(result.stderr).toContain(message);
+  expect(result.stderr).toContain(`Usage: ${script}`);
+  expect(result.calls).toEqual([]);
+});
+
+test('--help prints usage', () => {
+  const result = run(checkout(), 'deployProduction.sh', ['--help']);
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toContain('Usage: deployProduction.sh [--dry-run]');
+  expect(result.calls).toEqual([]);
+});
+
+const SECRETS = [
+  'GITHUB_CLIENT_ID=github-id',
+  'GITHUB_CLIENT_SECRET=github-secret',
+  'GOOGLE_CLIENT_ID=google-id',
+  'GOOGLE_CLIENT_SECRET=google-secret',
+];
+
+function withSecrets(tier: string, lines: readonly string[]): Checkout {
+  const clone = checkout();
+  mkdirSync(path.join(clone.repo, '.secrets', tier), {recursive: true});
+  writeFileSync(
+    path.join(clone.repo, '.secrets', tier, 'worker.env'),
+    `${lines.join('\n')}\n`
+  );
+  return clone;
+}
+
+test.each([
+  ['staging', 'staging'],
+  ['production', 'prod'],
+])("putApiSecrets uploads %s's OAuth secrets alone, unprinted", (env, tier) => {
+  const clone = withSecrets(tier, ['# A comment', ...SECRETS, 'OTHER=x']);
+  const result = run(clone, 'putApiSecrets.sh', [env]);
+  expect(result.exitCode).toBe(0);
+  expect(result.calls).toEqual([wrangler('backend-v2', env, 'secret bulk')]);
+  expect(readFileSync(path.join(clone.dir, 'stdin'), 'utf8')).toBe(
+    `${SECRETS.join('\n')}\n`
+  );
+  expect(result.stdout + result.stderr).not.toMatch(/github-|google-/);
+});
+
+test('putApiSecrets refuses a file missing a secret', () => {
+  const clone = withSecrets('staging', SECRETS.slice(1));
+  const result = run(clone, 'putApiSecrets.sh', ['staging']);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('no value for GITHUB_CLIENT_ID');
+  expect(result.calls).toEqual([]);
+});
+
+test('a putApiSecrets dry run names the secrets and uploads nothing', () => {
+  const clone = withSecrets('prod', SECRETS);
+  const result = run(clone, 'putApiSecrets.sh', ['production', '--dry-run']);
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toContain('GOOGLE_CLIENT_SECRET');
+  expect(result.stdout).not.toMatch(/github-|google-/);
+  expect(result.calls).toEqual([]);
+});

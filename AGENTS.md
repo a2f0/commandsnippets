@@ -9,7 +9,7 @@ Monorepo for the Command Snippets app.
 | `packages/api-shared/` | The API contract: zod schemas and types shared by the API and its clients; bun workspace |
 | `packages/website/` | Public website (Astro); bun workspace |
 | `assets/brand/` | Shared brand SVGs and selection styles; `agent-tool images build` renders the web icons and the link-preview image (`images` in `agent-tool.json`) |
-| `scripts/` | git hooks, CI policy, test entrypoints |
+| `scripts/` | deploys, dev launchers, git hooks, CI policy, test entrypoints |
 | `docs/` | [CI merge gate](docs/ci-merge-gate.md), [dependency updates](docs/dependencies.md) and [click tracking](docs/click-tracking.md) |
 | `terraform/` | Cloudflare zone and databases (Terraform stacks, state in R2) |
 
@@ -65,8 +65,9 @@ Monorepo for the Command Snippets app.
   Bun workspaces of the root manifest, which also holds the shared tooling,
   and share its `bun.lock` and `bunfig.toml`; `versions prepare` records
   their bumped versions in that lockfile.
-- Keep repository checks in `scripts/checks`, hooks in `scripts/git/hooks`,
-  and test launchers in `scripts/testing`; see [script layout](scripts/README.md).
+- Keep repository checks in `scripts/checks`, deploys in `scripts/deploy`, dev
+  launchers in `scripts/dev`, hooks in `scripts/git/hooks`, and test launchers
+  in `scripts/testing`; see [script layout](scripts/README.md).
   Put reusable mechanics in agent-tool and application-specific policy here.
   Preserve all callers when moving a script, including package-local guidance.
 - Follow [CI and merge requirements](docs/ci-merge-gate.md) for merging without

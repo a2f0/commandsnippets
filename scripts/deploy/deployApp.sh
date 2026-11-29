@@ -1,0 +1,20 @@
+#!/bin/sh
+# Deploy the web app (packages/frontend) to one environment.
+set -eu
+
+# shellcheck source=scripts/deploy/common.sh
+. "$(dirname -- "$0")/common.sh"
+
+usage() {
+  cat <<USAGE
+Usage: $(basename -- "$0") <staging|production> [--dry-run]
+
+Builds the web app for the environment, deploys it, and waits until the
+environment's app serves this checkout's version.
+
+  --dry-run   Build the app and validate the deploy; upload nothing.
+USAGE
+}
+
+deploy_args "$@"
+deploy_built_package frontend app

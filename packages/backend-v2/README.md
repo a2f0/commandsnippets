@@ -496,44 +496,47 @@ produces a SQL dump.
 
 ## Deployment
 
-One-time setup, after `bunx wrangler login` (`--device` over SSH) or with
-`CLOUDFLARE_API_TOKEN` set. The D1 databases are managed by Terraform
+Deploys use Wrangler's login (`bunx wrangler login`, `--device` over SSH) or
+`CLOUDFLARE_API_TOKEN`. The D1 databases are managed by Terraform
 (`../../terraform/stacks/{staging,production}`; their ids are in
-`wrangler.jsonc`). A Worker must be deployed before it can take secrets:
+`wrangler.jsonc`).
+
+Each release goes to staging and then production, from the repository root (CI
+does not deploy; see below, and
+[deploying](../../scripts/README.md#deploying) for the checks every deploy
+makes and its `--dry-run`):
 
 ```shell
-for env in staging production; do
-  case $env in production) tier=prod ;; *) tier=$env ;; esac
-  bunx wrangler d1 migrations apply DB --remote --env "$env"
-  bunx wrangler deploy --env "$env"
-  # The Worker's four secrets, all the file holds (grep keeps it to them),
-  # piped to wrangler as .env lines.
-  grep -E '^(GITHUB|GOOGLE)_CLIENT_(ID|SECRET)=' "../../.secrets/$tier/worker.env" |
-    bunx wrangler secret bulk --env "$env"
-done
+bun run deploy:staging      # this API, then the website, then the web app
+bun run deploy:production   # the same, for a commit on origin/main
+bun run deploy:api staging  # this API alone
 ```
 
-The values live in the repository root's gitignored `.secrets` link to this
-project's matrix-secrets folder: `.secrets/staging/worker.env` for the
-`staging` environment and `.secrets/prod/worker.env` for `production`.
-Secrets persist across deploys; rerun the last step only to rotate them, after
-changing the tier's `worker.env`.
-
-Each release, from this directory, for staging and then production (CI does
-not deploy; see below):
+The API's deploy (`scripts/deploy/deployApi.sh`) runs, in this directory:
 
 ```shell
-bunx wrangler d1 time-travel info DB --env "$env"   # keep the bookmark
+bunx wrangler d1 time-travel info DB --env "$env"   # prints the bookmark
 bunx wrangler d1 migrations apply DB --remote --env "$env"
 bun run deploy:$env   # wrangler deploy; it applies no migrations
-bunx wrangler deployments list --env "$env"
 ```
 
-The web app (`../frontend`, `bun run deploy:$env`) goes after the API when it
-needs something the API adds, and before it when the API removes something
-older builds read (an attribute their schemas require). The `API-Version`
-response header is this package's version, so a request shows which build
-answered.
+then waits until the environment's `/healthcheck` answers with this package's
+version in its `API-Version` response header, which shows which build answered
+any request. Restore the database to the printed bookmark with
+`bunx wrangler d1 time-travel restore DB --env "$env" --bookmark <bookmark>`.
+
+The full deploy puts the web app after the API, for a release whose app needs
+something the API adds. When the API removes something older builds read (an
+attribute their schemas require), deploy the app first
+(`bun run deploy:app <env>`), then the rest.
+
+A new Worker must be deployed before it can take secrets. Its four OAuth
+secrets live in the repository root's gitignored `.secrets` link to this
+project's matrix-secrets folder: `.secrets/staging/worker.env` for the
+`staging` environment and `.secrets/prod/worker.env` for `production`. Upload
+them from the root with `sh scripts/deploy/putApiSecrets.sh <env>`, which sends
+only those four lines and prints no value. Secrets persist across deploys;
+rerun it only to rotate them, after changing the tier's `worker.env`.
 
 Migrations run before the deploy, so a migration must work with the Worker that
 is still running. Removing a column takes two releases: first stop reading it
@@ -564,7 +567,7 @@ reapplying migrations already applied change nothing. It deploys staging on
 every push to `staging`. Each environment's deploys go one at a time, and a run
 whose commit a newer push superseded deploys nothing. See
 [CI and merge requirements](../../docs/ci-merge-gate.md) for when it runs.
-Without it, releases are deployed by hand as above.
+Without it, releases are deployed from a checkout as above.
 
 ## Activity analytics
 

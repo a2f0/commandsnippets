@@ -7,15 +7,19 @@ review, and PR mechanics come from the exact-pinned `@a2f0/agent-tool`;
 | Group | Purpose and entrypoints |
 | --- | --- |
 | `checks/` | Path classification for CI and the push gate's scoped steps (`pushScope.ts`), the backend deploy's branch-tip check (`ciBranchTip.sh`), PR-title commitlint, exact dependency pins, and policy tests; `bun run test:scripts` |
+| `deploy/` | Staging and production deploys of the API, website and web app, their hostname checks, and the API's secrets; `bun run deploy:staging`, `bun run deploy:production` (see [Deploying](#deploying)) |
+| `dev/` | Local launchers: `bun run dev:api` (on port 9001, after migrating the local database), `bun run dev:app` (8085), `bun run dev:website` (4321) |
 | `git/hooks/` | The commit-message hook and agent-tool's push gate (`pre-push`, declared under `pushGate` in `agent-tool.json`); `bun run hooks:install` / `bun run hooks:check` |
 | `testing/` | Frontend test launchers; `bun run test:unit`, `bun run test:browser`, `bun run test:browser-acquisition` |
 
 Generic checks use `agent-tool run`; shared validation groups, including the
 push gate's steps, use `agent-tool run-group`, and `agent-tool runs list` shows
-their timings.
+their timings. `bun run test:scripts` also tests the deploy scripts and
+launchers, against stubs of `bun` and `curl` in a throwaway checkout.
 
-Application-specific scripts stay with their package. Backend administration is
-in `packages/backend-v2/scripts/admin/` (`bun run manage` there); its schema and
+Deploys and launchers span the packages, so they live here; scripts tied to one
+package stay with it. Backend administration is in
+`packages/backend-v2/scripts/admin/` (`bun run manage` there); its schema and
 configuration checks live in `packages/backend-v2/scripts/checks/`, with shared
 migration fixtures in `packages/backend-v2/scripts/lib/`. Frontend single-spec
 launchers live in `packages/frontend/scripts/testing/`
@@ -25,3 +29,40 @@ stack-aware `terraform/scripts/tf` entrypoint and infrastructure layout.
 See [CI and merge requirements](../docs/ci-merge-gate.md) for gate semantics,
 [dependency maintenance](../docs/dependencies.md) for upgrades, and each
 application README for its test and deployment commands.
+
+## Deploying
+
+Deploys run by hand from a checkout, since CI does not deploy (see
+[CI and merge requirements](../docs/ci-merge-gate.md)). Wrangler uses its own
+login (`bunx wrangler login`) or `CLOUDFLARE_API_TOKEN`. `<env>` is `staging`
+or `production`:
+
+| Command | Deploys |
+| --- | --- |
+| `bun run deploy:staging` | The API, then the website, then the web app, to staging |
+| `bun run deploy:production` | The same, to production |
+| `bun run deploy:everything` | Staging, then the same commit to production |
+| `bun run deploy:api <env>` | The API alone: its D1 migrations, then the Worker |
+| `bun run deploy:website <env>` | The website alone |
+| `bun run deploy:app <env>` | The web app alone |
+| `bun run deploy:verify <env> [api] [website] [app]` | Nothing: checks the live hostnames |
+| `sh scripts/deploy/putApiSecrets.sh <env>` | The API Worker's OAuth secrets, from `.secrets` |
+
+Each deploy refuses uncommitted or untracked files, which the builds would
+ship. Production also takes only commits on `origin/main`, each of which passed
+`CI gate`; an older one is a rollback. The API's deploy prints a D1 Time Travel
+bookmark to restore from before it applies migrations (see
+[backend deployment](../packages/backend-v2/README.md#deployment)). Each
+package's deploy then waits, for about two minutes at most, until its hostname
+serves this checkout: the API's `API-Version` header and the app's
+`data-version` match their package versions, and the website's pages load.
+
+The full deploy goes API first, so no client runs ahead of the API it calls;
+then the website, whose preview image the app's pages name; then the web app.
+A failed step stops the rest, and every step is safe to rerun, so fix the
+failure and run the deploy again. When a release removes something from the API
+that older app builds read, deploy the app alone first.
+
+`--dry-run`, on any deploy, builds every package, bundles it with
+`wrangler deploy --dry-run`, and lists the API's unapplied migrations, without
+uploading anything or checking the checkout.

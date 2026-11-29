@@ -171,11 +171,14 @@ replacements and incomplete evidence. Keep both files private and remove them
 after use. Backend-disabled validation and mocked module tests do not prove
 production safety.
 
-Before updating Wrangler or its coupled workerd/Miniflare packages, run the
-proposed CLI's `deploy --dry-run` for each affected environment. Verify existing
-account, Worker, route and binding identities separately: bundling does not plan
-remote resources or D1 migrations. Inspect pending SQL and migration semantics
-before any application or deployment.
+Before updating Wrangler or its coupled workerd/Miniflare packages, dry-run
+the proposed CLI's deploys for each affected environment
+(`bun run deploy:staging --dry-run`, `bun run deploy:production --dry-run`):
+each bundles every Worker and names the API's unapplied migrations. Verify
+existing account, Worker, route and binding identities separately: bundling
+does not plan remote resources, and the migration list does not check what the
+migrations do. Inspect pending SQL and migration semantics before any
+application or deployment.
 
 Feature-branch pushes and PR CI do not deploy. Every push to `main` or
 `staging` can trigger remote D1 migrations and deployment when the repository

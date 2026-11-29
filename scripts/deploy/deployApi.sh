@@ -1,0 +1,37 @@
+#!/bin/sh
+# Deploy the API Worker (packages/backend-v2) to one environment.
+set -eu
+
+# shellcheck source=scripts/deploy/common.sh
+. "$(dirname -- "$0")/common.sh"
+
+usage() {
+  cat <<USAGE
+Usage: $(basename -- "$0") <staging|production> [--dry-run]
+
+Prints a D1 Time Travel bookmark to restore from, applies the D1 migrations,
+deploys the API Worker, and waits until the environment's API serves this
+checkout's version. Migrations go first, so each must work with the Worker
+still running (packages/backend-v2/README.md#deployment).
+
+  --dry-run   List the unapplied migrations and bundle the Worker; change
+              nothing.
+USAGE
+}
+
+deploy_args "$@"
+
+if [ "$dry_run" = 1 ]; then
+  deploy_wrangler backend-v2 d1 migrations list DB --remote --env "$environment"
+  deploy_wrangler backend-v2 deploy --dry-run --env "$environment"
+  exit 0
+fi
+
+deploy_require_checkout
+echo "Bookmark to restore $environment's database to if this release goes wrong"
+echo "(bun x wrangler d1 time-travel restore DB --env $environment --bookmark <bookmark>,"
+echo "from packages/backend-v2):"
+deploy_wrangler backend-v2 d1 time-travel info DB --env "$environment"
+deploy_wrangler backend-v2 d1 migrations apply DB --remote --env "$environment"
+deploy_package_script backend-v2 "deploy:$environment"
+sh "$repo_root/scripts/deploy/verifyDeployment.sh" "$environment" api

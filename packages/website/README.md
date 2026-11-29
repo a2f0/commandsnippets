@@ -77,6 +77,13 @@ Keep serving it; a redirect or 404 for `/sw.js` leaves the old worker in place.
 
 ## Deploying
 
+From the repository root, `bun run deploy:website <staging|production>`
+deploys the website alone, then checks that its pages load;
+`bun run deploy:staging` and `bun run deploy:production` deploy it after the
+API and before the web app. See
+[deploying](../../scripts/README.md#deploying). The deploy runs this
+package's script:
+
 ```shell
 bun run deploy:staging      # astro build --mode staging && wrangler deploy
 bun run deploy:production
