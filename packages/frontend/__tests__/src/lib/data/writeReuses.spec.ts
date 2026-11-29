@@ -15,7 +15,7 @@ import {
   sent,
   session,
   setupWriteTests,
-} from './writesHarness';
+} from '../../../util/writesHarness';
 
 setupWriteTests();
 

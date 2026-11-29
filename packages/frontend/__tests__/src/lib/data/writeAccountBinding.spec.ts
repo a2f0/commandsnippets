@@ -29,7 +29,7 @@ import {
   session,
   setupWriteTests,
   tagRow,
-} from './writesHarness';
+} from '../../../util/writesHarness';
 
 setupWriteTests();
 

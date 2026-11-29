@@ -12,9 +12,9 @@ import {
 } from '@commandsnippets/api-shared';
 import invariant from 'invariant';
 import {beforeEach} from 'vitest';
-import {setRuntimeEntriesOverride} from '../../../src/msw/handlers';
-import {JSON_API} from '../../util/documents';
-import {API, serveMockApi} from '../../util/msw';
+import {setRuntimeEntriesOverride} from '../../src/msw/handlers';
+import {JSON_API} from './documents';
+import {API, serveMockApi} from './msw';
 
 /**
  * The data version the writes `send` makes name (`X-Data-Version`), as the

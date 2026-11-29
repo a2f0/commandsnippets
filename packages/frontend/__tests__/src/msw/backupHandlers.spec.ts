@@ -15,7 +15,6 @@ import invariant from 'invariant';
 import {describe, expect, it} from 'vitest';
 
 import {adminUsers} from '../../../src/msw/state';
-import {API} from '../../util/msw';
 import {
   entryOf,
   getBackup,
@@ -25,7 +24,8 @@ import {
   send,
   setNamedVersion,
   setupHandlerTests,
-} from './handlerHarness';
+} from '../../util/handlerHarness';
+import {API} from '../../util/msw';
 
 setupHandlerTests();
 
@@ -141,7 +141,11 @@ describe('/user/data_versions', () => {
     dataVersionListDocumentSchema.parse(
       (await send('GET', '/user/data_versions')).json
     ).data;
-  const restoreOwn = async () => restoreBackup(await getBackup());
+  const restoreOwn = async () => {
+    const sent = await restoreBackup(await getBackup());
+    expect(sent.status).toBe(200);
+    return sent;
+  };
 
   it('lists the versions, newest first, with what each holds', async () => {
     const before = await versions();

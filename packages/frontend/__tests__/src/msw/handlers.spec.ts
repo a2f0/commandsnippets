@@ -26,7 +26,7 @@ import {
   send,
   setupHandlerTests,
   tagOf,
-} from './handlerHarness';
+} from '../../util/handlerHarness';
 
 setupHandlerTests();
 

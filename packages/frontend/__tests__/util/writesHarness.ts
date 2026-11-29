@@ -1,8 +1,8 @@
 import {beforeEach, vi} from 'vitest';
-import {entriesOfTag} from '../../../../src/lib/data/queries';
-import {syncSession} from '../../../../src/lib/sync/session';
-import {recordRequests, serveMockApi} from '../../../util/msw';
-import {signIn, TEST_USER} from '../../../util/signIn';
+import {entriesOfTag} from '../../src/lib/data/queries';
+import {syncSession} from '../../src/lib/sync/session';
+import {recordRequests, serveMockApi} from './msw';
+import {signIn, TEST_USER} from './signIn';
 
 export function setupWriteTests(): void {
   serveMockApi({onUnhandledFrame: 'error'});
