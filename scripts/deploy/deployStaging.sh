@@ -7,7 +7,7 @@ set -eu
 
 usage() {
   cat <<USAGE
-Usage: $(basename -- "$0") [--dry-run]
+Usage: $(basename -- "$0") [--dry-run] [--rollback]
 
 Deploys the API (deployApi.sh), then the website (deployWebsite.sh), then the
 web app (deployApp.sh) to staging, each checked on its public hostname before
@@ -16,6 +16,8 @@ run this again.
 
   --dry-run   Build and bundle everything and list the API's unapplied
               migrations; upload nothing.
+  --rollback  Deploy the web app first and the API last, for an older
+              commit. Newer D1 migrations stay applied.
 USAGE
 }
 

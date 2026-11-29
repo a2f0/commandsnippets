@@ -13,7 +13,8 @@ Builds the website for the environment, deploys it, and checks that its pages
 load.
 
   --dry-run   Build the website and bundle its Worker; upload nothing.
-  --rollback  Deploy a commit older than origin/main's tip to production.
+  --rollback  Deploy a commit older than origin/main's tip (to production;
+              staging takes any commit).
               Newer D1 migrations stay applied, so the older build must
               work with the current schema.
 USAGE

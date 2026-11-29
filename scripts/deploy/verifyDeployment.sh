@@ -60,7 +60,7 @@ retry() {
   retry_attempt=1
   until "$@"; do
     if [ "$retry_attempt" -ge "$attempts" ]; then
-      echo "FAIL: $retry_description" >&2
+      echo "FAIL: $retry_description: not after $attempts tries" >&2
       return 1
     fi
     retry_attempt=$((retry_attempt + 1))
@@ -90,7 +90,11 @@ app_serves_version() {
 
 website_serves_pages() {
   for website_path in / /privacy/ /terms/; do
-    fetch --output /dev/null "$website_url$website_path" || return 1
+    website_status=$(fetch --output /dev/null --write-out '%{http_code}' \
+      "$website_url$website_path") || return 1
+    [ "$website_status" = 200 ] && continue
+    echo "  $website_url$website_path answers $website_status, not 200" >&2
+    return 1
   done
 }
 

@@ -14,7 +14,8 @@ staging just took, and only once staging's checks have passed. The commit must
 be the tip of origin/main, as production requires, before staging takes it.
 
   --dry-run   Dry-run both.
-  --rollback  Deploy a commit older than origin/main's tip to both.
+  --rollback  Deploy a commit older than origin/main's tip to both, the web
+              app first and the API last.
 USAGE
 }
 
@@ -30,7 +31,6 @@ deploy_args production "$@"
 deploy_prepare
 set --
 [ "$dry_run" = 0 ] || set -- --dry-run
-# Staging takes any commit, so only production needs --rollback.
-sh "$repo_root/scripts/deploy/deployStaging.sh" "$@"
 [ "$rollback" = 0 ] || set -- "$@" --rollback
+sh "$repo_root/scripts/deploy/deployStaging.sh" "$@"
 sh "$repo_root/scripts/deploy/deployProduction.sh" "$@"

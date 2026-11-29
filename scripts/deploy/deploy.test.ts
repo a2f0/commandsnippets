@@ -33,20 +33,30 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 /**
- * Keeps what `secret bulk` reads from stdin. A package's deploy pushes the
- * clone at TEST_ADVANCE to origin's main, as a merge would.
+ * Keeps what `secret bulk` reads from stdin, and lists TEST_PENDING as the
+ * unapplied migrations. A package's deploy pushes the clone at TEST_ADVANCE to
+ * origin's main, as a merge would.
  */
 const BUN_STUB = bunStub(`  *'secret bulk'*) cat >"$TEST_DIR/stdin" ;;
+  *'d1 migrations list'*)
+    if [ -n "\${TEST_PENDING:-}" ]; then
+      printf 'Migrations to be applied:\\n%s\\n' "$TEST_PENDING"
+    else
+      echo 'No migrations to apply!'
+    fi
+    ;;
   'run deploy:'*) [ -z "\${TEST_ADVANCE:-}" ] || git -C "$TEST_ADVANCE" push -q origin HEAD:refs/heads/main ;;`);
 
 /**
  * Logs each URL, failing for TEST_FAIL_URL. The API's healthcheck serves
  * TEST_API_VERSION (no header when it is empty), after TEST_STALE_CALLS calls
- * that serve an older one, and the app's page TEST_APP_VERSION.
+ * that serve an older one, and the app's page TEST_APP_VERSION. A requested
+ * status code is TEST_STATUS, or 200.
  */
 const CURL_STUB = `#!/bin/sh
 for arg; do url=$arg; done
 printf 'curl %s\\n' "$url" >>"$TEST_DIR/calls"
+case "$*" in *'%{http_code}'*) printf '%s' "\${TEST_STATUS:-200}" ;; esac
 case "$url" in
   "\${TEST_FAIL_URL:-}")
     echo 'curl: (22) The requested URL returned error: 404' >&2
@@ -144,28 +154,40 @@ const wrangler = (pkg: string, env: string, args: string) =>
 
 const INSTALL = 'bun .: install --frozen-lockfile';
 
+type Env = 'staging' | 'production';
+
+/** The calls of one package's deploy, after its install. */
+const apiCalls = (env: Env) => [
+  wrangler('backend-v2', env, 'd1 time-travel info DB'),
+  wrangler('backend-v2', env, 'd1 migrations apply DB --remote'),
+  wrangler('backend-v2', env, 'd1 migrations list DB --remote'),
+  `bun packages/backend-v2: run deploy:${env}`,
+  `curl ${HOSTS[env].api}/healthcheck`,
+];
+const websiteCalls = (env: Env) => [
+  `bun packages/website: run deploy:${env}`,
+  `curl ${HOSTS[env].website}/`,
+  `curl ${HOSTS[env].website}/privacy/`,
+  `curl ${HOSTS[env].website}/terms/`,
+];
+const appCalls = (env: Env) => [
+  `bun packages/frontend: run deploy:${env}`,
+  `curl ${HOSTS[env].app}/`,
+];
+
 /** The calls of a full deploy to one environment, after its install. */
-function deployCalls(env: 'staging' | 'production'): string[] {
-  const hosts = HOSTS[env];
-  return [
-    wrangler('backend-v2', env, 'd1 time-travel info DB'),
-    wrangler('backend-v2', env, 'd1 migrations apply DB --remote'),
-    `bun packages/backend-v2: run deploy:${env}`,
-    `curl ${hosts.api}/healthcheck`,
-    `bun packages/website: run deploy:${env}`,
-    `curl ${hosts.website}/`,
-    `curl ${hosts.website}/privacy/`,
-    `curl ${hosts.website}/terms/`,
-    `bun packages/frontend: run deploy:${env}`,
-    `curl ${hosts.app}/`,
-  ];
-}
+const deployCalls = (env: Env) => [
+  ...apiCalls(env),
+  ...websiteCalls(env),
+  ...appCalls(env),
+];
 
 /** The calls of a full rollback: the app, the website, then the API. */
-function rollbackCalls(env: 'staging' | 'production'): string[] {
-  const calls = deployCalls(env);
-  return [...calls.slice(8), ...calls.slice(4, 8), ...calls.slice(0, 4)];
-}
+const rollbackCalls = (env: Env) => [
+  ...appCalls(env),
+  ...websiteCalls(env),
+  ...apiCalls(env),
+];
 
 // Dry runs skip the checkout checks: they upload nothing.
 test('a dry run builds and bundles everything and uploads nothing', () => {
@@ -230,6 +252,24 @@ test('production takes an older commit of origin/main with --rollback', () => {
   expect(result.calls).toEqual([INSTALL, ...rollbackCalls('production')]);
 });
 
+// Declining Wrangler's confirmation still exits 0.
+test('migrations left unapplied stop the Worker deploy', () => {
+  const result = run(checkout(), 'deployApi.sh', ['staging'], {
+    TEST_PENDING: '0042_next.sql',
+  });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('0042_next.sql');
+  expect(result.stderr).toContain('the Worker was not deployed');
+  expect(result.calls).toEqual([INSTALL, ...apiCalls('staging').slice(0, 3)]);
+});
+
+test('production refuses --rollback at the tip of origin/main', () => {
+  const result = run(checkout(), 'deployProduction.sh', ['--rollback']);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('--rollback is for older commits');
+  expect(result.calls).toEqual([]);
+});
+
 test('production refuses a commit that is not on origin/main', () => {
   const clone = checkout();
   commit(clone.repo, 'feat: unmerged');
@@ -284,10 +324,7 @@ test('one package takes an older production commit with --rollback', () => {
     '--rollback',
   ]);
   expect(result.exitCode).toBe(0);
-  expect(result.calls).toEqual([
-    INSTALL,
-    ...deployCalls('production').slice(0, 4),
-  ]);
+  expect(result.calls).toEqual([INSTALL, ...apiCalls('production')]);
 });
 
 test('a --rollback dry run checks nothing and uploads nothing', () => {
@@ -393,7 +430,7 @@ test('an API that never serves the new version stops the deploy', () => {
   );
   expect(result.calls).toEqual([
     INSTALL,
-    ...deployCalls('staging').slice(0, 4),
+    ...apiCalls('staging'),
     `curl ${HOSTS.staging.api}/healthcheck`,
   ]);
 });
@@ -431,6 +468,19 @@ test('the website check fails while a page does not load', () => {
   expect(result.calls.filter(call => call === `curl ${page}`)).toHaveLength(2);
 });
 
+test('the website check fails while a page answers other than 200', () => {
+  const result = run(
+    checkout(),
+    'verifyDeployment.sh',
+    ['staging', 'website'],
+    {
+      TEST_STATUS: '301',
+    }
+  );
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain(`${HOSTS.staging.website}/ answers 301`);
+});
+
 test('the API check fails without an API-Version header', () => {
   const result = run(checkout(), 'verifyDeployment.sh', ['staging', 'api'], {
     TEST_API_VERSION: '',
@@ -459,13 +509,12 @@ test('deployEverything --dry-run dry-runs staging, then production', () => {
   ]);
 });
 
-// Staging takes any commit, so only production is passed --rollback.
 test('deployEverything --rollback rolls back staging, then production', () => {
   const result = run(behindMain(), 'deployEverything.sh', ['--rollback']);
   expect(result.exitCode).toBe(0);
   expect(result.calls).toEqual([
     INSTALL,
-    ...deployCalls('staging'),
+    ...rollbackCalls('staging'),
     ...rollbackCalls('production'),
   ]);
 });
@@ -477,7 +526,7 @@ test('deployEverything stops before production when staging fails', () => {
   expect(result.exitCode).toBe(1);
   expect(result.calls).toEqual([
     INSTALL,
-    ...deployCalls('staging').slice(0, 4),
+    ...apiCalls('staging'),
     `curl ${HOSTS.staging.api}/healthcheck`,
   ]);
 });
@@ -494,7 +543,6 @@ test.each([
   ['deployApi.sh', [], 'name an environment'],
   ['deployApp.sh', ['prod'], 'unknown argument: prod'],
   ['deployStaging.sh', ['production'], 'not staging and production'],
-  ['deployStaging.sh', ['--rollback'], '--rollback is for production'],
   ['deployEverything.sh', ['staging'], 'takes no environment'],
   [
     'putApiSecrets.sh',

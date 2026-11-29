@@ -16,7 +16,8 @@ still running (packages/backend-v2/README.md#deployment).
 
   --dry-run   List the unapplied migrations and bundle the Worker; change
               nothing.
-  --rollback  Deploy a commit older than origin/main's tip to production.
+  --rollback  Deploy a commit older than origin/main's tip (to production;
+              staging takes any commit).
               Newer D1 migrations stay applied, so the older build must
               work with the current schema.
 USAGE
@@ -36,5 +37,15 @@ echo "(bun x wrangler d1 time-travel restore DB --env $environment --bookmark <b
 echo "from packages/backend-v2):"
 deploy_wrangler backend-v2 d1 time-travel info DB --env "$environment"
 deploy_wrangler backend-v2 d1 migrations apply DB --remote --env "$environment"
+# Declining Wrangler's confirmation still exits 0, so deploy the Worker only
+# once nothing is left to apply.
+pending=$(deploy_wrangler backend-v2 d1 migrations list DB --remote --env "$environment")
+case "$pending" in
+  *'No migrations to apply'*) ;;
+  *)
+    printf '%s\n' "$pending" >&2
+    deploy_fail "$environment's database still has migrations to apply, so the Worker was not deployed."
+    ;;
+esac
 deploy_package_script backend-v2 "deploy:$environment"
 sh "$repo_root/scripts/deploy/verifyDeployment.sh" "$environment" api

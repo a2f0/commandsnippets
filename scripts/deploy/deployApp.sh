@@ -13,7 +13,8 @@ Builds the web app for the environment, deploys it, and waits until the
 environment's app serves this checkout's version.
 
   --dry-run   Build the app and validate the deploy; upload nothing.
-  --rollback  Deploy a commit older than origin/main's tip to production.
+  --rollback  Deploy a commit older than origin/main's tip (to production;
+              staging takes any commit).
               Newer D1 migrations stay applied, so the older build must
               work with the current schema.
 USAGE

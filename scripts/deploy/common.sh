@@ -40,8 +40,6 @@ deploy_args() {
   done
   [ -n "$environment" ] ||
     deploy_usage_error 'name an environment: staging or production'
-  [ "$rollback" = 0 ] || [ "$environment" = production ] ||
-    deploy_usage_error '--rollback is for production, which otherwise takes only the tip of origin/main'
 }
 
 # Run Wrangler in a package's directory, on Node as the package scripts run it.
@@ -85,12 +83,16 @@ deploy_require_committed() {
 
 # Production takes the tip of origin/main, which merged through a pull request,
 # so a checkout that was not pulled cannot roll it back; an older commit of
-# origin/main needs --rollback.
+# origin/main needs --rollback, and only an older one takes it.
 deploy_require_main() {
   git -C "$repo_root" fetch --quiet origin main
   deploy_head=$(git -C "$repo_root" rev-parse --short HEAD)
   deploy_main=$(git -C "$repo_root" rev-parse --short FETCH_HEAD)
-  [ "$deploy_head" != "$deploy_main" ] || return 0
+  if [ "$deploy_head" = "$deploy_main" ]; then
+    [ "$rollback" = 0 ] ||
+      deploy_fail "HEAD ($deploy_head) is the tip of origin/main; --rollback is for older commits."
+    return 0
+  fi
   git -C "$repo_root" merge-base --is-ancestor HEAD FETCH_HEAD ||
     deploy_fail "production deploys only commits on origin/main, and HEAD ($deploy_head) is not on it."
   [ "$rollback" = 1 ] ||

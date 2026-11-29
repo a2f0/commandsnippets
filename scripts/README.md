@@ -59,14 +59,16 @@ Production also takes only the tip of `origin/main`, so a checkout that was not
 pulled cannot roll it back; check that commit's `CI gate` on `main` first,
 since `main` can be red.
 
-Pass `--rollback` to deploy an older commit of `origin/main` to production. A
-full rollback deploys the web app first and the API last, since it takes away
+Pass `--rollback` to deploy an older commit of `origin/main` to production; at
+the tip it is refused. A full rollback, on either environment, deploys the web
+app first and the API last, since it takes away
 what the newer API added. A rollback keeps newer D1 migrations, so the older
 API must work with the current schema; otherwise restore the database to the
 bookmark an API deploy printed, losing the writes since.
 
 The API's deploy prints a D1 Time Travel bookmark to restore from before it
-applies migrations, which Wrangler lists and, in a terminal, asks to confirm.
+applies migrations, which Wrangler lists and, in a terminal, asks to confirm;
+the Worker deploys only once none are left to apply.
 Staging takes any commit, so a branch's migrations reach the staging database
 before they merge (see
 [backend deployment](../packages/backend-v2/README.md#deployment)). Each
