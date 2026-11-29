@@ -53,15 +53,17 @@ or `production`:
 
 Each deploy installs the locked dependencies and refuses uncommitted or
 untracked files, ignored `.env` files in the web app or website, and exported
-`VITE_*` or `PUBLIC_*` variables, all of which the builds would ship.
+`VITE_*` or `PUBLIC_*` variables and a `NODE_ENV` other than `production`, all
+of which the builds would ship.
 Production also takes only the tip of `origin/main`, so a checkout that was not
 pulled cannot roll it back; check that commit's `CI gate` on `main` first,
 since `main` can be red.
 
 Pass `--rollback` to deploy an older commit of `origin/main` to production. A
-rollback keeps newer D1 migrations, so the older API must work with the current
-schema; otherwise restore the database to the bookmark an API deploy printed,
-losing the writes since.
+full rollback deploys the web app first and the API last, since it takes away
+what the newer API added. A rollback keeps newer D1 migrations, so the older
+API must work with the current schema; otherwise restore the database to the
+bookmark an API deploy printed, losing the writes since.
 
 The API's deploy prints a D1 Time Travel bookmark to restore from before it
 applies migrations, which Wrangler lists and, in a terminal, asks to confirm.

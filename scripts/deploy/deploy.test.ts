@@ -19,7 +19,7 @@ afterEach(removeTemporaryDirs);
 const testEnv = {
   ...Object.fromEntries(
     Object.entries(process.env).filter(
-      ([name]) => !/^(GIT_|VITE_|PUBLIC_|DEPLOY_)/.test(name)
+      ([name]) => !/^(GIT_|VITE_|PUBLIC_|DEPLOY_|NODE_ENV$)/.test(name)
     )
   ),
   GIT_CONFIG_GLOBAL: '/dev/null',
@@ -161,6 +161,12 @@ function deployCalls(env: 'staging' | 'production'): string[] {
   ];
 }
 
+/** The calls of a full rollback: the app, the website, then the API. */
+function rollbackCalls(env: 'staging' | 'production'): string[] {
+  const calls = deployCalls(env);
+  return [...calls.slice(8), ...calls.slice(4, 8), ...calls.slice(0, 4)];
+}
+
 // Dry runs skip the checkout checks: they upload nothing.
 test('a dry run builds and bundles everything and uploads nothing', () => {
   const clone = checkout();
@@ -221,7 +227,7 @@ test('production takes an older commit of origin/main with --rollback', () => {
   const result = run(behindMain(), 'deployProduction.sh', ['--rollback']);
   expect(result.exitCode).toBe(0);
   expect(result.stdout).toContain('Rolling production back to');
-  expect(result.calls).toEqual([INSTALL, ...deployCalls('production')]);
+  expect(result.calls).toEqual([INSTALL, ...rollbackCalls('production')]);
 });
 
 test('production refuses a commit that is not on origin/main', () => {
@@ -290,7 +296,13 @@ test('a --rollback dry run checks nothing and uploads nothing', () => {
     '--dry-run',
   ]);
   expect(result.exitCode).toBe(0);
-  expect(result.calls).toEqual([INSTALL, ...dryRunCalls('production')]);
+  const calls = dryRunCalls('production');
+  expect(result.calls).toEqual([
+    INSTALL,
+    ...calls.slice(4),
+    ...calls.slice(2, 4),
+    ...calls.slice(0, 2),
+  ]);
 });
 
 test('a deploy refuses an ignored .env file a build would read', () => {
@@ -318,6 +330,15 @@ test.each(['VITE_API_URL', 'PUBLIC_APP_URL'])(
     expect(result.calls).toEqual([]);
   }
 );
+
+test('a deploy refuses a development NODE_ENV', () => {
+  const result = run(checkout(), 'deployApp.sh', ['staging'], {
+    NODE_ENV: 'development',
+  });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('unset NODE_ENV (development)');
+  expect(result.calls).toEqual([]);
+});
 
 test('a deploy sees untracked files that git status is set to hide', () => {
   const clone = checkout();
@@ -445,7 +466,19 @@ test('deployEverything --rollback rolls back staging, then production', () => {
   expect(result.calls).toEqual([
     INSTALL,
     ...deployCalls('staging'),
-    ...deployCalls('production'),
+    ...rollbackCalls('production'),
+  ]);
+});
+
+test('deployEverything stops before production when staging fails', () => {
+  const result = run(checkout(), 'deployEverything.sh', [], {
+    TEST_STALE_CALLS: '2',
+  });
+  expect(result.exitCode).toBe(1);
+  expect(result.calls).toEqual([
+    INSTALL,
+    ...deployCalls('staging').slice(0, 4),
+    `curl ${HOSTS.staging.api}/healthcheck`,
   ]);
 });
 

@@ -16,9 +16,9 @@ run this again. Production takes the tip of origin/main, so pull first.
 
   --dry-run   Build and bundle everything and list the API's unapplied
               migrations; upload nothing.
-  --rollback  Deploy a commit older than origin/main's tip. Newer D1
-              migrations stay applied, so the older build must work with
-              the current schema.
+  --rollback  Deploy a commit older than origin/main's tip, the web app
+              first and the API last. Newer D1 migrations stay applied, so
+              the older build must work with the current schema.
 USAGE
 }
 

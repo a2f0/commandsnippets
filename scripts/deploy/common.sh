@@ -64,8 +64,8 @@ deploy_fail() {
 
 # A deploy ships the checkout as committed, so refuse uncommitted or untracked
 # files, which the builds would include, ignored .env files, which Vite and
-# Astro would build in, and exported VITE_ or PUBLIC_ variables, which would
-# override the tracked .env.<mode> files.
+# Astro would build in, exported VITE_ or PUBLIC_ variables, which would
+# override the tracked .env.<mode> files, and a NODE_ENV other than production.
 deploy_require_committed() {
   deploy_changes=$(git -C "$repo_root" status --porcelain --untracked-files=all)
   deploy_env_files=$(git -C "$repo_root" ls-files --others --ignored \
@@ -74,6 +74,8 @@ deploy_require_committed() {
     paste -sd ' ' -)
   [ -z "$deploy_env_vars" ] ||
     deploy_fail "unset these variables first; the builds would read them: $deploy_env_vars"
+  [ "${NODE_ENV:-production}" = production ] ||
+    deploy_fail "unset NODE_ENV ($NODE_ENV) first; Vite would make a $NODE_ENV build."
   [ -z "$deploy_changes$deploy_env_files" ] && return 0
   echo "$(basename -- "$0"): commit or move aside these files first; a deploy ships only committed code:" >&2
   [ -z "$deploy_changes" ] || printf '%s\n' "$deploy_changes" >&2
@@ -163,14 +165,22 @@ deploy_step() {
 
 # Deploy every package to $environment. The API goes first, so no client runs
 # ahead of the API it calls; the website next, since the app's pages name its
-# preview image; the web app last. Each deploy checks its hostname before the
-# next starts, so a failure stops the rest.
+# preview image; the web app last. A rollback takes away what the newer API
+# added, so it goes the other way, as when a release removes something from the
+# API. Each deploy checks its hostname before the next starts, so a failure
+# stops the rest.
 deploy_all() {
   deploy_all_started=$(date +%s)
   deploy_prepare
-  deploy_step API deployApi.sh
-  deploy_step Website deployWebsite.sh
-  deploy_step 'Web app' deployApp.sh
+  if [ "$rollback" = 1 ]; then
+    deploy_step 'Web app' deployApp.sh
+    deploy_step Website deployWebsite.sh
+    deploy_step API deployApi.sh
+  else
+    deploy_step API deployApi.sh
+    deploy_step Website deployWebsite.sh
+    deploy_step 'Web app' deployApp.sh
+  fi
   if [ "$dry_run" = 1 ]; then
     echo "Dry run for $environment finished in $(($(date +%s) - deploy_all_started))s; nothing was uploaded."
   else
