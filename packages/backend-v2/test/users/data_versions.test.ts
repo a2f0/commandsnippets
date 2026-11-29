@@ -549,6 +549,31 @@ describe('a delete and a switch at once', () => {
     expect((await rowsOf(base.user1, 1)).entries).toBe(2);
     expect((await listVersions(client)).map(({id}) => id)).toEqual(['2', '1']);
   });
+
+  it('answers a delete of a version deleted meanwhile with a 404', async () => {
+    await restoreOwn(client);
+    const raced = await clientOf(
+      base.user1,
+      raceBeforeStatement(/^\s*delete from "users_dataversion"/i, () =>
+        client.delete(`${VERSIONS}/1`)
+      )
+    );
+
+    const response = await raced.delete(`${VERSIONS}/1`);
+    expect(response.status).toBe(404);
+    expect(await json(response)).toEqual({
+      errors: [
+        {
+          detail: 'No DataVersion matches the given query.',
+          status: '404',
+          source: {pointer: '/data'},
+          code: 'not_found',
+        },
+      ],
+    });
+    expect((await rowsOf(base.user1, 1)).entries).toBe(0);
+    expect((await listVersions(client)).map(({id}) => id)).toEqual(['2']);
+  });
 });
 
 describe('two restores over one version at once', () => {

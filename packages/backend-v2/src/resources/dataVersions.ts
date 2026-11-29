@@ -215,7 +215,8 @@ dataVersionRoutes.post('/:version/activate', async c => {
  * may change and go: their deletes' counter triggers write them. That delete
  * names that the version is not active, and each of the others that the row
  * is gone, so the active version (active all along, or made active
- * meanwhile) loses nothing: a 400.
+ * meanwhile) loses nothing: a 400 when the version still exists, or a 404
+ * when another delete removed it after the initial lookup.
  */
 dataVersionRoutes.delete('/:version', async c => {
   const user = requireUser(c);
@@ -231,7 +232,7 @@ dataVersionRoutes.delete('/:version', async c => {
       | typeof tagsEntries
       | typeof entryReuses
   ) => and(eq(table.user_id, user.id), eq(table.version, version), gone);
-  const [deleted] = await db.batch([
+  const [deleted, remaining] = await db.batch([
     db
       .delete(dataVersions)
       .where(
@@ -242,12 +243,25 @@ dataVersionRoutes.delete('/:version', async c => {
         )
       )
       .returning({version: dataVersions.version}),
+    db
+      .select({version: dataVersions.version})
+      .from(dataVersions)
+      .where(
+        and(
+          eq(dataVersions.user_id, user.id),
+          eq(dataVersions.version, version)
+        )
+      )
+      .limit(1),
     db.delete(tagsEntries).where(ofVersion(tagsEntries)),
     db.delete(entryReuses).where(ofVersion(entryReuses)),
     db.delete(textEntries).where(ofVersion(textEntries)),
     db.delete(tags).where(ofVersion(tags)),
   ]);
   if (deleted.length === 0) {
+    if (remaining.length === 0) {
+      throw notFound(`No ${DATA_VERSION} matches the given query.`);
+    }
     throw validationError('The active data version cannot be deleted.');
   }
   return c.body(null, 204);
