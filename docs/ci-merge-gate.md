@@ -75,8 +75,9 @@ every merge already changes the root `bun.lock`, and redeploying the same code
 and reapplying D1 migrations already applied change nothing. A failed deploy
 fails that push's `CI gate`, as it failed `Backend v2 CI` before.
 
-Deploys never overlap and never ship older code over newer. The runs that
-deploy queue as they start, one at a time per branch: `CI` for pushes to
+CI's deploys never overlap one another and never ship older code over newer;
+a manual deploy is not queued with them. The runs that deploy queue as they
+start, one at a time per branch: `CI` for pushes to
 `main`, and `Backend v2 CI` for its own pushes to `staging` (their
 `concurrency` settings). Neither cancels a run that has started; a pull
 request's new run still cancels its older one, and manual runs never wait. A
@@ -95,8 +96,8 @@ until the next push.
 The deploy is off: it runs only once the `BACKEND_V2_DEPLOY` repository
 variable is `true` and the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
 secrets exist. Without that configuration deploys run by hand; see
-[backend deployment](../packages/backend-v2/README.md#deployment). Inspect the
-current variable and secret names before shipping.
+[deploying](../scripts/README.md#deploying). Inspect the current variable and
+secret names before shipping.
 
 Frontend browser acquisition runs independently of the application browser specs;
 both jobs are required. For a diagnosed transient download-host failure, retain

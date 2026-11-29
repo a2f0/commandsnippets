@@ -162,6 +162,13 @@ pages, and naming the root would mark those duplicates of it. Its
 (`https://commandsnippets.com/og-image.png`, rendered by the website's
 `bun run images`), so deploy the website first when that image changes.
 
+From the repository root, `bun run deploy:app <staging|production>` deploys
+the app alone, then waits until its hostname serves this package's version
+(the `data-version` of `index.html`); `bun run deploy:staging` and
+`bun run deploy:production` deploy it after the API and the website. See
+[deploying](../../scripts/README.md#deploying). The deploy runs this
+package's script:
+
 ```shell
 bun run deploy:staging      # vite build --mode staging, then wrangler deploy
 bun run deploy:production
