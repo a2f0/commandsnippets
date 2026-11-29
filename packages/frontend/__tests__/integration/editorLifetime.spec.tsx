@@ -1,23 +1,23 @@
+import type {Tag} from '@commandsnippets/api-shared/responses';
 import {act, cleanup, fireEvent, screen, waitFor} from '@testing-library/react';
 import invariant from 'invariant';
-import {type MockResult, vi} from 'vitest';
+import {vi} from 'vitest';
 import * as saveHook from '../../src/hooks/useSaveError';
 
 import * as writes from '../../src/lib/data/writes';
-import * as appState from '../../src/lib/state/appState';
+import type {Stored} from '../../src/lib/db/database';
 import {useAppState} from '../../src/lib/state/appState';
 import {boundAccount} from '../../src/lib/sync/accountBinding';
 import {remap} from '../../src/lib/sync/adopt';
-import * as sessions from '../../src/lib/sync/session';
 import {
   claimData,
   endSyncSession,
+  type SyncSession,
   syncSession,
 } from '../../src/lib/sync/session';
-import * as syncReads from '../../src/lib/sync/sync';
 import {assignLoggedInCookie} from '../util/assignLoggedInCookie';
-import {mockResult} from '../util/mockResult';
 import {serveMockApi} from '../util/msw';
+import {observePageWork} from '../util/observeSignOutWork';
 import {signIn, TEST_USER} from '../util/signIn';
 import {testUser} from '../util/storeFixtures';
 import {renderAppAt} from '../util/TestAppRouter';
@@ -28,13 +28,13 @@ let saves: ReturnType<typeof observeSaves>;
 beforeEach(() => {
   signIn();
   assignLoggedInCookie();
-  pageWork = observePageWork();
+  pageWork = observePageWork(['flush', 'syncAll', 'syncTag', 'entryReuses']);
   saves = observeSaves();
 });
 afterEach(async () => {
   try {
     await saves.finish();
-    await pageWork.settle();
+    await pageWork.finish();
   } finally {
     cleanup();
   }
@@ -68,88 +68,7 @@ function observeSaves() {
         invariant(completion, 'Save returned its completion promise');
         await completion;
       });
-      await pageWork.settle();
-    },
-  };
-}
-
-/** Follow real session replacements, destination syncs and history reads too. */
-function observePageWork() {
-  const observed: {
-    name: string;
-    operation: {mock: {results: readonly MockResult<Promise<unknown>>[]}};
-  }[] = [
-    {name: 'isTagSynced', operation: vi.spyOn(syncReads, 'isTagSynced')},
-    {name: 'endSyncSession', operation: vi.spyOn(sessions, 'endSyncSession')},
-    {
-      name: 'leaveForeignSession',
-      operation: vi.spyOn(appState, 'leaveForeignSession'),
-    },
-  ];
-  const known = new Set<sessions.SyncSession>();
-  const observe = (session: sessions.SyncSession) => {
-    if (known.has(session)) return session;
-    known.add(session);
-    for (const name of [
-      'flush',
-      'syncAll',
-      'syncTag',
-      'entryReuses',
-    ] as const) {
-      observed.push({
-        name: `${session.username}/${session.owner}:${name}`,
-        operation: vi.spyOn(session.sync, name),
-      });
-    }
-    return session;
-  };
-  const own = sessions.syncSession;
-  const publicSession = sessions.publicSyncSession;
-  vi.spyOn(sessions, 'syncSession').mockImplementation((...args) =>
-    observe(own(...args))
-  );
-  vi.spyOn(sessions, 'publicSyncSession').mockImplementation((...args) =>
-    observe(publicSession(...args))
-  );
-  const joined = new Set<Promise<unknown>>();
-  return {
-    collections: () =>
-      observed
-        .filter(({name}) => name.endsWith(':syncAll'))
-        .flatMap(({name, operation}) => operation.mock.results.map(() => name)),
-    settle: async (expectedFailures: unknown[] = []) => {
-      const failures: unknown[] = [];
-      for (;;) {
-        const pending: {name: string; promise: Promise<unknown>}[] = [];
-        for (const {name, operation} of observed) {
-          for (let index = 0; index < operation.mock.results.length; index++) {
-            const promise = mockResult<Promise<unknown>>(operation, index);
-            if (!joined.has(promise)) {
-              joined.add(promise);
-              pending.push({name, promise});
-            }
-          }
-        }
-        if (pending.length === 0) break;
-        await act(async () => {
-          // Join every started operation even if an intentional replacement
-          // rejects one; assert every rejection below rather than swallowing it.
-          const results = await Promise.allSettled(
-            pending.map(({promise}) => promise)
-          );
-          for (const [index, result] of results.entries()) {
-            if (result.status === 'rejected') {
-              const operation = pending[index];
-              invariant(operation, 'the rejected operation was observed');
-              failures.push({
-                name: operation.name,
-                reason: result.reason,
-              });
-            }
-          }
-        });
-      }
-      expect(failures).toEqual(expectedFailures);
+      await pageWork.finish();
     },
   };
 }
@@ -293,6 +212,54 @@ async function stored(kind: Editor['kind'], value: string) {
   );
 }
 
+async function renderTagOne() {
+  const rendered = await renderAppAt('/test/test-tag-1', {act: true});
+  await pageWork.finish();
+  await screen.findByText('entry-1-subject');
+  return rendered;
+}
+
+async function startPendingSave(
+  editor: Editor,
+  value: string,
+  pending: ReturnType<typeof pauseWrite>
+) {
+  fireEvent.change(await openEditor(editor), {target: {value}});
+  await act(async () => {
+    fireEvent.click(byId(editor.save));
+    await pending.entered;
+  });
+}
+
+async function replaceAccountTag(session: SyncSession, original: Stored<Tag>) {
+  await claimData(TEST_USER, 'replacement-account');
+  await session.db.tags.put({
+    ...original,
+    relationships: {
+      user: {data: {type: 'User', id: 'replacement-account'}},
+    },
+  });
+}
+
+async function remapTagToServer(
+  session: SyncSession,
+  from: string,
+  to: string
+) {
+  await act(async () =>
+    session.db.transaction(
+      'rw',
+      [session.db.tags, session.db.junctions, session.db.outbox],
+      async () => {
+        await remap(session.db, {owner: TEST_USER, type: 'Tag', from, to});
+        await session.db.tags.update([TEST_USER, to], {
+          relationships: {user: {data: {type: 'User', id: testUser.id}}},
+        });
+      }
+    )
+  );
+}
+
 it.each([
   ['unbound', 'none'],
   ['bound before first sync', 'none'],
@@ -309,7 +276,7 @@ it.each([
       await claimData(TEST_USER, testUser.id);
     }
     const {history} = await renderAppAt('/test?entries=all', {act: true});
-    await pageWork.settle();
+    await pageWork.finish();
     fireEvent.click(byId('file-menu-button'));
     fireEvent.click(await screen.findByRole('menuitem', {name: 'New Tag'}));
     fireEvent.change(byId('tagNewTopTextField'), {
@@ -338,39 +305,17 @@ it.each([
       rekey === 'before' ? 'before' : 'after'
     );
     try {
-      fireEvent.change(await openEditor(editor), {
-        target: {value: 'renamed / offline'},
-      });
-      await act(async () => {
-        fireEvent.click(byId(editor.save));
-        await pending.entered;
-      });
+      await startPendingSave(editor, 'renamed / offline', pending);
       if (rekey !== 'before')
         expect(await stored('renameTag', 'renamed / offline')).toBe(1);
       if (rekey !== 'none') {
-        await act(async () =>
-          session.db.transaction(
-            'rw',
-            [session.db.tags, session.db.junctions, session.db.outbox],
-            async () => {
-              await remap(session.db, {
-                owner: TEST_USER,
-                type: 'Tag',
-                from: object.id,
-                to: '101',
-              });
-              await session.db.tags.update([TEST_USER, '101'], {
-                relationships: {user: {data: {type: 'User', id: testUser.id}}},
-              });
-            }
-          )
-        );
+        await remapTagToServer(session, object.id, '101');
         expect(
           screen.getByDisplayValue('renamed / offline')
         ).toBeInTheDocument();
       }
       await pending.finish();
-      await pageWork.settle();
+      await pageWork.finish();
       expect(document.getElementById(editor.field)).toBeNull();
       expect(screen.queryByDisplayValue('renamed / offline')).toBeNull();
       expect(history.location.pathname).toBe('/test/renamed%20%2F%20offline');
@@ -392,9 +337,7 @@ it.each([
 );
 
 it('never writes a held rename into a replacement account before persistence', async () => {
-  const {history} = await renderAppAt('/test/test-tag-1', {act: true});
-  await pageWork.settle();
-  await screen.findByText('entry-1-subject');
+  const {history} = await renderTagOne();
   const session = syncSession(TEST_USER);
 
   vi.spyOn(session.sync, 'flush').mockResolvedValue(undefined);
@@ -405,22 +348,8 @@ it('never writes a held rename into a replacement account before persistence', a
   const failed = vi.spyOn(console, 'error');
   const pending = pauseWrite('renameTag', 'before', 'AccountChangedError');
   try {
-    fireEvent.change(await openEditor(selectedTagEditor), {
-      target: {value: 'old account draft'},
-    });
-    await act(async () => {
-      fireEvent.click(byId(selectedTagEditor.save));
-      await pending.entered;
-    });
-    await act(async () => {
-      await claimData(TEST_USER, 'replacement-account');
-      await session.db.tags.put({
-        ...original,
-        relationships: {
-          user: {data: {type: 'User', id: 'replacement-account'}},
-        },
-      });
-    });
+    await startPendingSave(selectedTagEditor, 'old account draft', pending);
+    await act(async () => replaceAccountTag(session, original));
     await pending.finish();
     expect((await session.db.tags.get([TEST_USER, '1']))?.attributes.name).toBe(
       'test-tag-1'
@@ -439,18 +368,10 @@ it('never writes a held rename into a replacement account before persistence', a
 it.each(editors)(
   '$kind completion leaves a cancelled-and-reopened editor intact',
   async editor => {
-    const {history} = await renderAppAt('/test/test-tag-1', {act: true});
-    await pageWork.settle();
-    await screen.findByText('entry-1-subject');
+    const {history} = await renderTagOne();
     const pending = pauseWrite(editor.kind);
     try {
-      fireEvent.change(await openEditor(editor), {
-        target: {value: 'saved draft'},
-      });
-      await act(async () => {
-        fireEvent.click(byId(editor.save));
-        await pending.entered;
-      });
+      await startPendingSave(editor, 'saved draft', pending);
       fireEvent.click(byId(editor.cancel));
       expect(document.getElementById(editor.field)).toBeNull();
       fireEvent.change(await openEditor(editor), {
@@ -459,7 +380,7 @@ it.each(editors)(
 
       await pending.finish();
 
-      await pageWork.settle();
+      await pageWork.finish();
       expect(await stored(editor.kind, 'saved draft')).toBe(1);
       expect(byId(editor.field)).toHaveValue('new draft');
       expect(history.location.pathname).toBe('/test/test-tag-1');
@@ -481,25 +402,17 @@ it.each([
   '/test/entries/1',
   '/other/test-tag-1',
 ])('does not follow a pending selected-tag rename away from %s', async path => {
-  const {history} = await renderAppAt('/test/test-tag-1', {act: true});
-  await pageWork.settle();
-  await screen.findByText('entry-1-subject');
+  const {history} = await renderTagOne();
   const editor = selectedTagEditor;
   const pending = pauseWrite('renameTag');
   try {
-    fireEvent.change(await openEditor(editor), {
-      target: {value: 'saved draft'},
-    });
-    await act(async () => {
-      fireEvent.click(byId(editor.save));
-      await pending.entered;
-    });
+    await startPendingSave(editor, 'saved draft', pending);
     fireEvent.click(byId(editor.cancel));
     await act(async () => history.push(path));
 
     await pending.finish();
 
-    await pageWork.settle(
+    await pageWork.finish(
       path === '/other/test-tag-1'
         ? [
             {
@@ -531,9 +444,7 @@ it.each([
 it.each(['different user', 'replacement session', 'replacement account'])(
   'does not follow an old rename into a %s on the same route',
   async change => {
-    const {history} = await renderAppAt('/test/test-tag-1', {act: true});
-    await pageWork.settle();
-    await screen.findByText('entry-1-subject');
+    const {history} = await renderTagOne();
     const destinations: string[] = [];
     const stopListening = history.listen(({location}) => {
       destinations.push(location.pathname);
@@ -545,14 +456,8 @@ it.each(['different user', 'replacement session', 'replacement account'])(
     const editor = selectedTagEditor;
     const pending = pauseWrite('renameTag', 'after');
     try {
-      fireEvent.change(await openEditor(editor), {
-        target: {value: 'saved draft'},
-      });
-      await act(async () => {
-        fireEvent.click(byId(editor.save));
-        await pending.entered;
-      });
-      await pageWork.settle();
+      await startPendingSave(editor, 'saved draft', pending);
+      await pageWork.finish();
       expect(await stored('renameTag', 'saved draft')).toBe(1);
       fireEvent.click(byId(editor.cancel));
       await act(async () => {
@@ -563,13 +468,7 @@ it.each(['different user', 'replacement session', 'replacement account'])(
           expect(syncSession(TEST_USER)).not.toBe(session);
           await ending;
         } else {
-          await claimData(TEST_USER, 'replacement-account');
-          await session.db.tags.put({
-            ...original,
-            relationships: {
-              user: {data: {type: 'User', id: 'replacement-account'}},
-            },
-          });
+          await replaceAccountTag(session, original);
         }
       });
       if (change === 'different user') {
@@ -579,7 +478,7 @@ it.each(['different user', 'replacement session', 'replacement account'])(
       expect(history.location.pathname).toBe('/test/test-tag-1');
       await pending.finish();
       expect(history.location.pathname).toBe('/test/test-tag-1');
-      await pageWork.settle(
+      await pageWork.finish(
         change === 'different user'
           ? [
               // The fixture API still answers as test: other is signed out,
@@ -617,19 +516,11 @@ it.each(['different user', 'replacement session', 'replacement account'])(
 it.each(['Cancel', 'Escape'])(
   'follows a selected-tag rename after %s without closing its replacement draft',
   async close => {
-    const {history} = await renderAppAt('/test/test-tag-1', {act: true});
-    await pageWork.settle();
-    await screen.findByText('entry-1-subject');
+    const {history} = await renderTagOne();
     const editor = selectedTagEditor;
     const pending = pauseWrite('renameTag');
     try {
-      fireEvent.change(await openEditor(editor), {
-        target: {value: 'saved / draft'},
-      });
-      await act(async () => {
-        fireEvent.click(byId(editor.save));
-        await pending.entered;
-      });
+      await startPendingSave(editor, 'saved / draft', pending);
       if (close === 'Escape') {
         fireEvent.keyDown(byId(editor.field), {key: close, code: close});
       } else {
@@ -642,7 +533,7 @@ it.each(['Cancel', 'Escape'])(
 
       await pending.finish();
 
-      await pageWork.settle();
+      await pageWork.finish();
       expect(await stored('renameTag', 'saved / draft')).toBe(1);
       expect(byId(editor.field)).toHaveValue('replacement / draft');
       expect(history.location.pathname).toBe('/test/saved%20%2F%20draft');

@@ -13,6 +13,10 @@ import * as backupData from '../../../../../src/lib/data/backup';
 import {heldVersion} from '../../../../../src/lib/sync/dataVersion';
 import {syncSession} from '../../../../../src/lib/sync/session';
 import {assignLoggedInCookie} from '../../../../util/assignLoggedInCookie';
+import {
+  captureDownloads,
+  cleanupDownloads,
+} from '../../../../util/captureDownloads';
 import {mockResult} from '../../../../util/mockResult';
 import {API, serveMockApi, server} from '../../../../util/msw';
 import {observeSyncWork} from '../../../../util/observeSyncWork';
@@ -20,43 +24,8 @@ import {restoreElsewhere} from '../../../../util/restoreElsewhere';
 import {signIn, TEST_USER} from '../../../../util/signIn';
 import {renderAppAt} from '../../../../util/TestAppRouter';
 
-interface Download {
-  name: string;
-  blob: Blob;
-}
-
-/** The files the app offers for download (jsdom has no object URLs). */
-function captureDownloads(): Download[] {
-  const downloads: Download[] = [];
-  const blobs = new Map<string, Blob>();
-  Object.defineProperty(URL, 'createObjectURL', {
-    configurable: true,
-    value: (blob: Blob) => {
-      const url = `blob:test/${blobs.size}`;
-      blobs.set(url, blob);
-      return url;
-    },
-  });
-  Object.defineProperty(URL, 'revokeObjectURL', {
-    configurable: true,
-    value: (url: string) => blobs.delete(url),
-  });
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-    this: HTMLAnchorElement
-  ) {
-    const blob = blobs.get(this.href);
-    if (blob !== undefined) {
-      downloads.push({name: this.download, blob});
-    }
-  });
-  return downloads;
-}
-
 serveMockApi();
-afterEach(() => {
-  Reflect.deleteProperty(URL, 'createObjectURL');
-  Reflect.deleteProperty(URL, 'revokeObjectURL');
-});
+afterEach(cleanupDownloads);
 beforeEach(() => {
   signIn();
   assignLoggedInCookie();

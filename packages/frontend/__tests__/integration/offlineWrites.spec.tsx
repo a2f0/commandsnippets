@@ -7,15 +7,13 @@ import {CURSOR_START} from '@commandsnippets/api-shared/cursor';
 import {act, cleanup, fireEvent, screen, waitFor} from '@testing-library/react';
 import invariant from 'invariant';
 import {HttpResponse, http} from 'msw/http';
-import {type MockResult, vi} from 'vitest';
+import {vi} from 'vitest';
 import {apiClient} from '../../src/lib/api/apiClient';
 import {ApiRequestError} from '../../src/lib/api/errors';
 import {createEntry, createTag} from '../../src/lib/data/writes';
 import {signedOutDataCleanedUp} from '../../src/lib/state/appState';
 import {isLocalId} from '../../src/lib/sync/localIds';
-import * as sessions from '../../src/lib/sync/session';
 import {syncSession} from '../../src/lib/sync/session';
-import * as syncReads from '../../src/lib/sync/sync';
 import {assignLoggedInCookie} from '../util/assignLoggedInCookie';
 import {mockResult} from '../util/mockResult';
 import {
@@ -25,15 +23,17 @@ import {
   serveMockApi,
   server,
 } from '../util/msw';
+import {observeSignOutWork} from '../util/observeSignOutWork';
 import {signIn, store, TEST_USER} from '../util/signIn';
 import {renderAppAt} from '../util/TestAppRouter';
 
 serveMockApi();
-let pageSyncs: ReturnType<typeof observePageSyncs>;
+let pageSyncs: ReturnType<typeof observeSignOutWork>;
 beforeEach(() => {
   signIn();
   assignLoggedInCookie();
-  pageSyncs = observePageSyncs();
+  // Writes/flushes are awaited by each test; follow the page's reads too.
+  pageSyncs = observeSignOutWork(['syncAll', 'syncTag']);
 });
 afterEach(async () => {
   try {
@@ -42,54 +42,6 @@ afterEach(async () => {
     cleanup();
   }
 });
-
-/** Writes/flushes are awaited by each test; follow the page's reads too. */
-function observePageSyncs() {
-  const observed: {mock: {results: readonly MockResult<Promise<unknown>>[]}}[] =
-    [vi.spyOn(syncReads, 'isTagSynced')];
-  const known = new Set<sessions.SyncSession>();
-  const observe = (session: sessions.SyncSession) => {
-    if (!known.has(session)) {
-      known.add(session);
-      observed.push(
-        vi.spyOn(session.sync, 'syncAll'),
-        vi.spyOn(session.sync, 'syncTag')
-      );
-    }
-    return session;
-  };
-  const own = sessions.syncSession;
-  const publicSession = sessions.publicSyncSession;
-  vi.spyOn(sessions, 'syncSession').mockImplementation((...args) =>
-    observe(own(...args))
-  );
-  vi.spyOn(sessions, 'publicSyncSession').mockImplementation((...args) =>
-    observe(publicSession(...args))
-  );
-  const joined = new Set<Promise<unknown>>();
-  return {
-    finish: async (expectedFailures: unknown[] = []) => {
-      const failures: unknown[] = [];
-      for (;;) {
-        const pending = observed
-          .flatMap(operation =>
-            operation.mock.results.map((_, index) =>
-              mockResult<Promise<unknown>>(operation, index)
-            )
-          )
-          .filter(promise => !joined.has(promise));
-        if (pending.length === 0) break;
-        for (const promise of pending) joined.add(promise);
-        await act(async () => {
-          for (const result of await Promise.allSettled(pending)) {
-            if (result.status === 'rejected') failures.push(result.reason);
-          }
-        });
-      }
-      expect(failures).toEqual(expectedFailures);
-    },
-  };
-}
 
 async function renderEntries(path: string) {
   await act(async () => renderAppAt(path));

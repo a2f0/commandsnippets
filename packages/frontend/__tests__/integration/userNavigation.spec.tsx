@@ -38,6 +38,24 @@ function currentUser(username: string, isStaff = false): void {
   );
 }
 
+async function expectOpenedFirstTag(
+  history: Awaited<ReturnType<typeof renderAppAt>>['history'],
+  user: string
+) {
+  expect(routeOf(history.location.pathname)).toMatchObject({
+    page: 'user',
+    user,
+  });
+  expect(await screen.findByText('entry-1-subject')).toBeInTheDocument();
+  await act(async () => syncSession(user).sync.syncAll());
+  expect(history.location.pathname).toBe(
+    `/${encodeURIComponent(user)}/test-tag-1`
+  );
+  expect(history.location.search).toBe('');
+  expect(history.location.hash).toBe('');
+  expect(history.index).toBe(3);
+}
+
 describe.each(['test', 'oauth/github', 'literal%2F?x#y'])(
   'account navigation for %s',
   user => {
@@ -68,18 +86,7 @@ describe.each(['test', 'oauth/github', 'literal%2F?x#y'])(
         const {history} = await renderAppAt(callback, {act: true});
 
         await waitFor(() => expect(store.loggedInUser).toBe(user));
-        expect(routeOf(history.location.pathname)).toMatchObject({
-          page: 'user',
-          user,
-        });
-        expect(await screen.findByText('entry-1-subject')).toBeInTheDocument();
-        await act(async () => syncSession(user).sync.syncAll());
-        expect(history.location.pathname).toBe(
-          `/${encodeURIComponent(user)}/test-tag-1`
-        );
-        expect(history.location.search).toBe('');
-        expect(history.location.hash).toBe('');
-        expect(history.index).toBe(3);
+        await expectOpenedFirstTag(history, user);
         expect(logins).toHaveLength(1);
         expect(window.sessionStorage.getItem('oauth_state')).toBeNull();
       }
@@ -126,19 +133,8 @@ describe.each(['test', 'oauth/github', 'literal%2F?x#y'])(
       store.setLoggedInUser(user);
       const {history} = await renderAppAt('/?old=1#old', {act: true});
 
-      expect(routeOf(history.location.pathname)).toMatchObject({
-        page: 'user',
-        user,
-      });
-      expect(await screen.findByText('entry-1-subject')).toBeInTheDocument();
-      await act(async () => syncSession(user).sync.syncAll());
-      expect(history.location.pathname).toBe(
-        `/${encodeURIComponent(user)}/test-tag-1`
-      );
-      expect(history.location.search).toBe('');
-      expect(history.location.hash).toBe('');
       // Root -> account -> first tag remains two pushes, not replacements.
-      expect(history.index).toBe(3);
+      await expectOpenedFirstTag(history, user);
     });
 
     it.each([

@@ -19,6 +19,11 @@ import {isLocalId} from '../../../../../src/lib/sync/localIds';
 import {syncSession} from '../../../../../src/lib/sync/session';
 import {assignLoggedInCookie} from '../../../../util/assignLoggedInCookie';
 import {
+  captureDownloads,
+  cleanupDownloads,
+  type Download,
+} from '../../../../util/captureDownloads';
+import {
   API,
   offlineForWrites,
   recordRequests,
@@ -29,48 +34,10 @@ import {observeSyncWork} from '../../../../util/observeSyncWork';
 import {signIn, TEST_USER} from '../../../../util/signIn';
 import {renderAppAt} from '../../../../util/TestAppRouter';
 
-interface Download {
-  name: string;
-  blob: Blob;
-}
-
-/**
- * The files the app offers for download. jsdom has no object URLs, and
- * would not download a link it is told to click.
- */
-function captureDownloads(): Download[] {
-  const downloads: Download[] = [];
-  const blobs = new Map<string, Blob>();
-  Object.defineProperty(URL, 'createObjectURL', {
-    configurable: true,
-    value: (blob: Blob) => {
-      const url = `blob:test/${blobs.size}`;
-      blobs.set(url, blob);
-      return url;
-    },
-  });
-  Object.defineProperty(URL, 'revokeObjectURL', {
-    configurable: true,
-    value: (url: string) => blobs.delete(url),
-  });
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-    this: HTMLAnchorElement
-  ) {
-    const blob = blobs.get(this.href);
-    if (blob !== undefined) {
-      downloads.push({name: this.download, blob});
-    }
-  });
-  return downloads;
-}
-
 let downloads: Download[];
 
 serveMockApi();
-afterEach(() => {
-  Reflect.deleteProperty(URL, 'createObjectURL');
-  Reflect.deleteProperty(URL, 'revokeObjectURL');
-});
+afterEach(cleanupDownloads);
 beforeEach(() => {
   signIn();
   assignLoggedInCookie();

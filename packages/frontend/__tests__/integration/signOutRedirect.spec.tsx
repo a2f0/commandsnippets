@@ -3,12 +3,14 @@ import {vi} from 'vitest';
 import * as adminApi from '../../src/lib/api/adminApi';
 import {signedOutDataCleanedUp} from '../../src/lib/state/appState';
 import * as signOutWarning from '../../src/lib/state/signOutWarning';
-import {syncSession} from '../../src/lib/sync/session';
 import {assignLoggedInCookie} from '../util/assignLoggedInCookie';
 import {mockResult} from '../util/mockResult';
 import {serveMockApi} from '../util/msw';
-import {observeSignOutWork} from '../util/observeSignOutWork';
-import {signIn, store, TEST_USER} from '../util/signIn';
+import {
+  observePendingSignOut,
+  observeSignOutWork,
+} from '../util/observeSignOutWork';
+import {signIn, store} from '../util/signIn';
 import {renderAppAt} from '../util/TestAppRouter';
 
 serveMockApi();
@@ -35,33 +37,10 @@ function watchWork() {
 }
 
 function pendingCollection() {
-  const session = syncSession(TEST_USER);
-  const original = session.sync.syncAll.bind(session.sync);
-  const gate = Promise.withResolvers<void>();
-  releaseCollection = () => gate.resolve();
-  const collection = vi
-    .spyOn(session.sync, 'syncAll')
-    .mockImplementation(async () => {
-      await gate.promise;
-      return original();
-    });
-  const work = watchWork();
-  const errors = vi.spyOn(console, 'error');
-  return {
-    collection,
-    finish: async () => {
-      gate.resolve();
-      const interrupted = expect.objectContaining({
-        name: 'DatabaseClosedError',
-      });
-      await work.finish([interrupted]);
-      expect(session.db.hasBeenClosed()).toBe(true);
-      expect(errors).toHaveBeenCalledExactlyOnceWith(
-        'ERROR: sync failed:',
-        interrupted
-      );
-    },
-  };
+  const pending = observePendingSignOut();
+  releaseCollection = pending.release;
+  finishWork = pending.work.finish;
+  return pending;
 }
 
 async function expectSignInPage(history: {location: {pathname: string}}) {
