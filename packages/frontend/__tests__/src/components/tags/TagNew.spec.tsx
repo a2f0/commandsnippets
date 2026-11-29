@@ -139,6 +139,15 @@ describe('TagNew', () => {
     expect(createTag).not.toHaveBeenCalled();
   });
 
+  it('does not advertise menu popup ARIA attributes on Save or Cancel', () => {
+    renderForm();
+
+    for (const id of ['tagNewTopSave', 'tagNewTopCancel']) {
+      expect(byId(id)).not.toHaveAttribute('aria-controls');
+      expect(byId(id)).not.toHaveAttribute('aria-haspopup');
+    }
+  });
+
   it('closes with the next form to open at its name', () => {
     const {unmount} = renderForm();
     fireEvent.keyDown(byId('tagNewTopTextField'), {key: 'Tab', code: 'Tab'});

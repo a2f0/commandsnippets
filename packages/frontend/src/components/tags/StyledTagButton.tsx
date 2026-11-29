@@ -30,9 +30,7 @@ export const StyledTagButton = React.forwardRef<
         disabled={disabled}
         aria-busy={busy}
         size="small"
-        aria-controls="view-menu"
         variant="outlined"
-        aria-haspopup="true"
         onClick={onClick}
         sx={{
           display: 'flex',
