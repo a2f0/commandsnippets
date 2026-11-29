@@ -18,6 +18,7 @@ import {assignLoggedInCookie} from '../util/assignLoggedInCookie';
 import {mockResult} from '../util/mockResult';
 import {
   API,
+  dropNextPostResponse,
   offlineForWrites,
   recordRequests,
   serveMockApi,
@@ -254,20 +255,7 @@ it('adopts the entry a create whose answer was lost made, when a sync brings it'
   await screen.findByText('test-tag-1');
   const session = syncSession(TEST_USER);
   // The API makes the entry, but its answer never arrives.
-  server.use(
-    http.post(
-      `${API}/entries`,
-      async ({request}) => {
-        await fetch(request.url, {
-          method: 'POST',
-          headers: request.headers,
-          body: await request.text(),
-        });
-        return HttpResponse.error();
-      },
-      {once: true}
-    )
-  );
+  dropNextPostResponse('/entries');
   const entry = await act(() => createEntry(session, 'lost-answer', 'body'));
   await act(async () => {
     await expect(session.sync.flush()).rejects.toThrow();
@@ -304,20 +292,7 @@ it('adopts the tag a create whose answer was lost made, renamed since', async ()
   await renderEntries('/test?entries=untagged');
   await screen.findByText('test-tag-1');
   const session = syncSession(TEST_USER);
-  server.use(
-    http.post(
-      `${API}/tags`,
-      async ({request}) => {
-        await fetch(request.url, {
-          method: 'POST',
-          headers: request.headers,
-          body: await request.text(),
-        });
-        return HttpResponse.error();
-      },
-      {once: true}
-    )
-  );
+  dropNextPostResponse('/tags');
   const tag = await act(() => createTag(session, 'lost-tag'));
   await act(async () => {
     await expect(session.sync.flush()).rejects.toThrow();
