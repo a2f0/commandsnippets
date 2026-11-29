@@ -25,8 +25,8 @@ import {
   reorderDocument,
   setUpBase,
   tagFactory,
+  taggedEntryFactory,
   taggingDocument,
-  tagTextEntryFactory,
   textEntryFactory,
 } from '../helpers';
 import {raceBeforeInsert, raceBeforeStatement} from '../support/races';
@@ -138,9 +138,7 @@ describe('a write older than the last one', () => {
   });
 
   it('neither untags nor tags against a newer one', async () => {
-    const tag = await tagFactory({user});
-    const entry = await textEntryFactory({user});
-    const junction = await tagTextEntryFactory({tag, text_entry: entry, user});
+    const {tag, entry, junction} = await taggedEntryFactory(user);
     const tagging = taggingDocument(tag.id, entry.id);
     // Tagged (again) later than an untag made offline.
     await send('POST', '/tags_entries', LATER, tagging);
@@ -165,9 +163,7 @@ describe('a write older than the last one', () => {
 
 describe('writes arriving out of order', () => {
   it('keep the latest untag, even of a junction untagged already', async () => {
-    const tag = await tagFactory({user});
-    const entry = await textEntryFactory({user});
-    const junction = await tagTextEntryFactory({tag, text_entry: entry, user});
+    const {tag, entry, junction} = await taggedEntryFactory(user);
 
     // Untagged at EARLY and at LATEST; a tagging made at LATER arrives last.
     await send('DELETE', `/tags_entries/${junction.id}`, EARLY);
@@ -267,9 +263,7 @@ describe('writes arriving out of order', () => {
   });
 
   it('never let an older untag landing mid-tagging win over the tagging', async () => {
-    const tag = await tagFactory({user});
-    const entry = await textEntryFactory({user});
-    const junction = await tagTextEntryFactory({tag, text_entry: entry, user});
+    const {tag, entry, junction} = await taggedEntryFactory(user);
     const racing = await clientFor(
       user,
       raceBeforeStatement(
@@ -449,9 +443,7 @@ describe('a write made ahead of the clock', () => {
   });
 
   it('never overwrites a write committed while it was on its way, though it reads again', async () => {
-    const tag = await tagFactory({user});
-    const entry = await textEntryFactory({user});
-    const junction = await tagTextEntryFactory({tag, text_entry: entry, user});
+    const {tag, entry, junction} = await taggedEntryFactory(user);
     // Just before this untag (naming no time) writes, a tagging of the pair,
     // which arrived after it, records its time.
     const racing = await clientFor(
@@ -555,9 +547,7 @@ describe('a write made ahead of the clock', () => {
   });
 
   it('never tags again an entry untagged by a request after it', async () => {
-    const tag = await tagFactory({user});
-    const entry = await textEntryFactory({user});
-    const junction = await tagTextEntryFactory({tag, text_entry: entry, user});
+    const {tag, entry, junction} = await taggedEntryFactory(user);
     // Likewise an untag, before this tagging reads the junction.
     const racing = await clientFor(
       user,

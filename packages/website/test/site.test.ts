@@ -1,6 +1,5 @@
 import {afterAll, beforeAll, describe, expect, test} from 'bun:test';
-import {existsSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {existsSync, readFileSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {appUrl, FOOTER_LINKS} from '../src/lib/appUrl';
 import {
@@ -13,6 +12,7 @@ import {
   pageUrl,
   siteOrigin,
 } from '../src/lib/site';
+import {buildSite} from './support/process';
 import {readWrangler} from './support/wrangler';
 
 const root = join(import.meta.dir, '..');
@@ -129,14 +129,7 @@ describe.each(['staging', 'production'] as const)('the %s build', mode => {
   const file = (path: string) => join(outDir, path);
 
   beforeAll(() => {
-    outDir = mkdtempSync(join(tmpdir(), `website-${mode}-`));
-    const result = Bun.spawnSync(
-      ['bunx', 'astro', 'build', '--mode', mode, '--outDir', outDir],
-      {cwd: root, stdout: 'pipe', stderr: 'pipe'}
-    );
-    if (result.exitCode !== 0) {
-      throw new Error(result.stderr.toString() || result.stdout.toString());
-    }
+    outDir = buildSite(root, mode, 'website');
   }, 120_000);
 
   afterAll(() => {
@@ -201,7 +194,7 @@ describe.each(['staging', 'production'] as const)('the %s build', mode => {
   });
 
   test('every built page initializes the bundled CT browser integration', () => {
-    for (const path of ['', ...FOOTER_LINKS.map(link => link.href)]) {
+    for (const path of PAGES) {
       const script = page(path).match(
         /<script type="module" src="(\/_astro\/[^"]+\.js)"><\/script>/
       )?.[1];
@@ -231,7 +224,7 @@ describe.each(['staging', 'production'] as const)('the %s build', mode => {
     for (const icon of ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png']) {
       expect(existsSync(join(outDir, icon))).toBe(true);
     }
-    for (const path of ['', ...FOOTER_LINKS.map(link => link.href)]) {
+    for (const path of PAGES) {
       const html = page(path);
       expect(html).toMatch(
         /<link rel="icon" href="\/favicon\.ico" sizes="any"\s*\/?>/
@@ -255,7 +248,7 @@ describe.each(['staging', 'production'] as const)('the %s build', mode => {
   });
 
   test('identifies the service operator and explains analytics choices', () => {
-    for (const path of ['', ...FOOTER_LINKS.map(link => link.href)]) {
+    for (const path of PAGES) {
       expect(page(path)).toContain('Tearleads, LLC');
       expect(page(path)).not.toContain('Commandsnippets');
     }

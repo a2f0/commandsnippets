@@ -234,6 +234,22 @@ export async function tagTextEntryFactory(fields: {
   return defined(junction, 'the junction');
 }
 
+/** A fresh tag, entry, and junction linking them, all owned by `user`. */
+export async function taggedEntryFactory(
+  user: User,
+  options: {order?: number; is_deleted?: boolean} = {}
+): Promise<{tag: Tag; entry: TextEntry; junction: TagTextEntry}> {
+  const tag = await tagFactory({user});
+  const entry = await textEntryFactory({user});
+  const junction = await tagTextEntryFactory({
+    tag,
+    text_entry: entry,
+    user,
+    ...options,
+  });
+  return {tag, entry, junction};
+}
+
 export async function textEntryReusedFactory(fields: {
   text_entry: TextEntry;
   user: User;

@@ -14,7 +14,9 @@ import {
   GOOGLE_TOKEN_URL,
   GOOGLE_USERINFO_URL,
 } from '../../src/auth/oauth';
+import type {User} from '../../src/db/schema';
 import {ApiClient, setCookieHeaders} from './client';
+import {tokenFor, userByUsername} from './db';
 
 export {
   GITHUB_EMAILS_URL,
@@ -104,9 +106,12 @@ export function fakeFetch(
 }
 
 /** Google's code exchange and userinfo answering for a verified `email`. */
-export function googleRoutes(email: string): MockRoute[] {
+export function googleRoutes(
+  email: string,
+  accessToken = 'token'
+): MockRoute[] {
   return [
-    {method: 'POST', url: GOOGLE_TOKEN_URL, body: {access_token: 'token'}},
+    {method: 'POST', url: GOOGLE_TOKEN_URL, body: {access_token: accessToken}},
     {
       method: 'GET',
       url: GOOGLE_USERINFO_URL,
@@ -179,7 +184,7 @@ export function setCookies(
 }
 
 /** A successful login's cookies in the client's jar, carrying `token`. */
-export function expectAuthCookies(client: ApiClient, token: string) {
+function expectAuthCookies(client: ApiClient, token: string) {
   expect(client.cookies.has('Authorization')).toBe(true);
   expect(client.cookies.get('Authorization')?.value).toBe(token);
   expect(client.cookies.get('Authorization')?.attributes['domain']).toBe(
@@ -196,4 +201,34 @@ export function expectAuthCookies(client: ApiClient, token: string) {
     COOKIE_DOMAIN
   );
   expect(client.cookies.get('Authorization')?.value).not.toBe('');
+}
+
+/** Verify a new user account, token, status, and auth cookies after login. */
+export async function expectNewUserLogin(
+  client: ApiClient,
+  response: Response,
+  username: string
+): Promise<void> {
+  const user = await userByUsername(username);
+  expect(user?.last_login).not.toBeNull();
+  expect(user?.last_login).toBe(user?.date_joined);
+  expect(user?.login_count).toBe(1);
+  const existingToken = await tokenFor(user?.id as number);
+  expect(response.status).toBe(200);
+  expectAuthCookies(client, existingToken);
+}
+
+/** Verify an existing user's updated login count, timestamp, status, and cookies. */
+export async function expectExistingUserLogin(
+  client: ApiClient,
+  response: Response,
+  existingUser: User
+): Promise<void> {
+  const userAfter = await userByUsername(existingUser.username);
+  expect(userAfter?.id).toBe(existingUser.id);
+  expect(userAfter?.last_login).not.toBe(existingUser.last_login);
+  expect(userAfter?.login_count).toBe(2);
+  const existingToken = await tokenFor(existingUser.id);
+  expect(response.status).toBe(200);
+  expectAuthCookies(client, existingToken);
 }
