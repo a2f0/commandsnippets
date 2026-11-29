@@ -420,16 +420,13 @@ export interface SyncEngine {
   ): Promise<TextEntryReusedListDocument | null>;
 }
 
-/**
- * The syncs of `owner`'s data in `db` from `api`, and the flushes of their
- * queued writes to `writes` (none for read-only data), run one at a time: in
- * this tab in the order they are asked for (a tag sync ahead of the rest of
- * a collection sync), and across tabs by the Web Lock `lockName`, so the
- * answers and pages are stored in the order they were read.
- */
 type ExclusiveRunner = <T>(task: () => Promise<T>) => Promise<T>;
 
-/** Serialize tasks in this tab and across tabs via Web Locks, resetting on drift. */
+/**
+ * Serialize tasks in this tab and across tabs via Web Locks, clearing the
+ * public owner on `PublicViewChangedError` and rebinding on
+ * `DataVersionChangedError`.
+ */
 function createExclusiveRunner(
   db: CommandsnippetsDatabase,
   api: SyncApi,
@@ -507,6 +504,13 @@ function createOutboxFlusher(
   };
 }
 
+/**
+ * The syncs of `owner`'s data in `db` from `api`, and the flushes of their
+ * queued writes to `writes` (none for read-only data), run one at a time: in
+ * this tab in the order they are asked for (a tag sync ahead of the rest of
+ * a collection sync), and across tabs by the Web Lock `lockName`, so the
+ * answers and pages are stored in the order they were read.
+ */
 export function createSyncEngine(
   db: CommandsnippetsDatabase,
   api: SyncApi,

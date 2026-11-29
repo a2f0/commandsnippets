@@ -97,12 +97,13 @@ API; everything else the app keeps is a zustand store.
   searches them (case-insensitively in any script, as the API's search).
   Deleted tags and entries are left out; untagged entries are those in no
   tag.
-- **Writes, local first**: `src/lib/data/writes.ts` changes the database at
-  once and queues the write in the same transaction (the `outbox` table,
-  `src/lib/sync/outbox.ts`), so the app works offline and no write waits on
-  the network; then the queue is flushed, not waited for. What a queued
-  write names is `queuedWrite.ts`, how it is sent `send.ts`, and when it
-  was made `made.ts` (all in `src/lib/sync/`). Rows made here
+- **Writes, local first**: `src/lib/data/writes.ts` (using the shared
+  transaction, lock, and validation primitives in `src/lib/data/writeCore.ts`)
+  changes the database at once and queues the write in the same transaction
+  (the `outbox` table, `src/lib/sync/outbox.ts`), so the app works offline and
+  no write waits on the network; then the queue is flushed, not waited for. What
+  a queued write names is `queuedWrite.ts`, how it is sent `send.ts`, and when
+  it was made `made.ts` (all in `src/lib/sync/`). Rows made here
   have local ids (`local-...`, `localIds.ts`) until their create reaches
   the API, whose id then replaces it everywhere (rows, queued writes:
   `adopt.ts`; the selection in every tab: `subscribeRemaps` in `remaps.ts`,
