@@ -7,6 +7,11 @@
 import {
   DEFAULT_INCLUDES,
   type RELATIONSHIPS,
+  TAG,
+  TAG_TEXT_ENTRY,
+  TEXT_ENTRY,
+  TEXT_ENTRY_REUSED,
+  USER,
 } from '@commandsnippets/api-shared';
 import {and, asc, eq, getTableColumns} from 'drizzle-orm';
 import {type Db, inIds} from '../db/client';
@@ -35,13 +40,6 @@ import {
   publicTag,
   publicTagFields,
 } from './publicPolicy';
-import {
-  TAG,
-  TAG_TEXT_ENTRY,
-  TEXT_ENTRY,
-  TEXT_ENTRY_REUSED,
-  USER,
-} from './resourceTypes';
 
 type Relationships = typeof RELATIONSHIPS;
 

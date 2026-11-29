@@ -9,8 +9,8 @@ import {type RELATIONSHIPS, TAG, TAG_TEXT_ENTRY, TEXT_ENTRY} from '../types';
 import {reorderAttributesSchema} from './reorder';
 
 /**
- * POST: tag an entry (get-or-create, always 201; a deleted junction of the
- * pair comes back). Both must be the requester's.
+ * POST: tag an entry (get-or-create: 201 for a new junction, 200 for an
+ * existing or restored junction of the pair). Both must be the requester's.
  */
 export const tagTextEntryCreateRelationshipsSchema = z.object({
   tag: relatedField(TAG),

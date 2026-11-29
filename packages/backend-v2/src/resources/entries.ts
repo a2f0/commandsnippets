@@ -1,4 +1,5 @@
 import {
+  TEXT_ENTRY,
   textEntryCreateAttributesSchema,
   textEntryListQuerySchema,
   textEntryUpdateAttributesSchema,
@@ -11,13 +12,13 @@ import type {AppEnv} from '../env';
 import {now} from '../lib/clock';
 import {parseResource} from '../lib/jsonapi/request';
 import {fold, searchColumns} from '../lib/search';
+import {requireSql} from '../lib/sqlConditions';
 import {validateFields} from '../lib/validate';
 import {versionOf} from './dataVersions';
 import {icontains} from './filters';
 import {clientUpdated} from './lww';
 import {entryColumns, nextRevision, textEntryResource} from './owned';
 import {publicEntry, publicEntryFields, publicTagCount} from './publicPolicy';
-import {TEXT_ENTRY} from './resourceTypes';
 import {
   createOnce,
   getOwned,
@@ -91,10 +92,12 @@ export const listEntries = (
     // Django's icontains on body OR subject, over the folded copies so
     // non-ASCII text matches case-insensitively too.
     search: term =>
-      or(
-        icontains(textEntries.body_folded, fold(term)),
-        icontains(textEntries.subject_folded, fold(term))
-      ) as ReturnType<typeof sql>,
+      requireSql(
+        or(
+          icontains(textEntries.body_folded, fold(term)),
+          icontains(textEntries.subject_folded, fold(term))
+        )
+      ),
   });
 
 entryRoutes.get('/', c => listEntries(c, requireUser(c)));

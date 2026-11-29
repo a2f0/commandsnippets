@@ -1,11 +1,14 @@
-import {loginAttributesSchema} from '@commandsnippets/api-shared';
+import {
+  GITHUB_LOGIN,
+  GOOGLE_LOGIN,
+  loginAttributesSchema,
+} from '@commandsnippets/api-shared';
 import {type Context, Hono} from 'hono';
 import * as z from 'zod/mini';
 import type {AppEnv} from '../env';
 import {authenticationFailed, validationError} from '../lib/errors';
 import {parseResource} from '../lib/jsonapi/request';
 import {validateFields} from '../lib/validate';
-import {GITHUB_LOGIN, GOOGLE_LOGIN} from '../resources/resourceTypes';
 import {getOrCreateUser, recordLogin} from '../services/users';
 import {clearAuthCookies, setAuthCookies} from './cookies';
 import {GithubOAuthService, GoogleOAuthService} from './oauth';

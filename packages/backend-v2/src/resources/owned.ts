@@ -3,6 +3,12 @@
  * behavior needs to scope reads to their owner, check ownership, and stamp
  * revisions.
  */
+import {
+  TAG,
+  TAG_TEXT_ENTRY,
+  TEXT_ENTRY,
+  TEXT_ENTRY_REUSED,
+} from '@commandsnippets/api-shared';
 import {getTableColumns, type SQL} from 'drizzle-orm';
 import type {SQLiteColumn, SQLiteTable} from 'drizzle-orm/sqlite-core';
 import {
@@ -13,12 +19,6 @@ import {
   textEntries,
 } from '../db/schema';
 import {revision} from '../lib/revision';
-import {
-  TAG,
-  TAG_TEXT_ENTRY,
-  TEXT_ENTRY,
-  TEXT_ENTRY_REUSED,
-} from './resourceTypes';
 
 export interface OwnedResource {
   type: string;

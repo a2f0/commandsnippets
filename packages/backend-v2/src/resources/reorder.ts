@@ -2,13 +2,14 @@ import {reorderAttributesSchema} from '@commandsnippets/api-shared';
 import {and, eq, type SQL, sql} from 'drizzle-orm';
 import type {Context} from 'hono';
 import {requireUser} from '../auth/permissions';
+import type {Db} from '../db/client';
 import {isUniqueViolation} from '../db/errors';
-import {clientWrites} from '../db/schema';
+import {clientWrites, type User} from '../db/schema';
 import type {AppEnv} from '../env';
 import {now} from '../lib/clock';
 import {permissionDenied, validationError} from '../lib/errors';
 import {parseResource} from '../lib/jsonapi/request';
-import {OrderedModel, type OrderedSpec} from '../lib/ordered';
+import {OrderedModel, type OrderedRow, type OrderedSpec} from '../lib/ordered';
 import {eachField} from '../lib/validate';
 import {clientWriteId, retryWrite} from './lww';
 import {nextRevision, type RevisedResource} from './owned';
@@ -17,19 +18,13 @@ import {existingRows} from './related';
 /** The resource and its ordering (whose owner/touch the move honors). */
 type ReorderOptions = RevisedResource & OrderedSpec;
 
-/**
- * POST .../reorder with `{top, bottom}` attributes: move `top` directly above
- * `bottom` (django-ordered-model's `top.above(bottom)`). Both must belong to
- * the requesting user.
- */
-export async function reorder(
-  c: Context<AppEnv>,
-  options: ReorderOptions
-): Promise<Response> {
-  const user = requireUser(c);
-  const db = c.get('db');
-  const {attributes} = await parseResource(c.req.raw, {type: options.type});
-
+/** Validate `{top, bottom}`, load both live rows, and verify owner and scope. */
+async function loadReorderPair(
+  db: Db,
+  user: User,
+  options: ReorderOptions,
+  attributes: Record<string, unknown>
+): Promise<{top: OrderedRow; bottom: OrderedRow}> {
   // PrimaryKeyRelatedField validation for `top` and `bottom`: the pks'
   // format (api-shared's `reorderAttributesSchema`), then that they exist.
   const pointer = '/data/attributes';
@@ -46,9 +41,8 @@ export async function reorder(
               .select({
                 id: sql<number>`${options.id}`.as('id'),
                 order: sql<number>`${options.order}`.as('order'),
-                user_id: sql<number>`${options.userId}`.as('user_id'),
-                // Named apart: the same column twice (or thrice: a tag's
-                // scope is its user) would come back from the batch as one.
+                // Named apart: the same column twice (a tag's scope is its
+                // user) would come back from the batch as one.
                 owner: sql<number>`${options.userId}`.as('owner'),
                 scope: sql<number>`${options.scope}`.as('scope'),
               })
@@ -60,26 +54,30 @@ export async function reorder(
           }
     )
   );
-  if (top.user_id !== user.id || bottom.user_id !== user.id) {
+  if (top.owner !== user.id || bottom.owner !== user.id) {
     throw permissionDenied();
   }
   if (top.scope !== bottom.scope) {
     throw validationError('top and bottom must share the same ordering scope.');
   }
+  return {top, bottom};
+}
 
+/**
+ * Make a client-named reorder once: a retry after a lost answer never moves
+ * the row again, over a move made since (another device's). Recorded in the
+ * transaction that makes it (with its move, or, in place already, with seeing
+ * so); a concurrent attempt's record fails with a unique violation and rolls
+ * back that attempt.
+ */
+async function reorderWithWriteId(
+  c: Context<AppEnv>,
+  user: User,
+  options: ReorderOptions,
+  {top, bottom, writeId}: {top: OrderedRow; bottom: OrderedRow; writeId: string}
+): Promise<Response> {
+  const db = c.get('db');
   const model = new OrderedModel(db, options);
-  const writeId = clientWriteId(c);
-  if (writeId === undefined) {
-    // Every row the move touches gets the requester's next revision
-    // (lib/revision).
-    await model.above(top, bottom, nextRevision(options, user.id));
-    return c.body(null, 200);
-  }
-  // A reorder the client names is made once: a retry after a lost answer
-  // never moves the row again, over a move made since (another device's).
-  // It is recorded in the transaction that makes it: with its move, or, in
-  // place already, with seeing so; a concurrent attempt's record then fails
-  // (a unique violation), undoing what that attempt did.
   const applied = async () =>
     (
       await db
@@ -129,4 +127,28 @@ export async function reorder(
     },
     'ordering'
   );
+}
+
+/**
+ * POST .../reorder with `{top, bottom}` attributes: move `top` directly above
+ * `bottom` (django-ordered-model's `top.above(bottom)`). Both must belong to
+ * the requesting user.
+ */
+export async function reorder(
+  c: Context<AppEnv>,
+  options: ReorderOptions
+): Promise<Response> {
+  const user = requireUser(c);
+  const db = c.get('db');
+  const {attributes} = await parseResource(c.req.raw, {type: options.type});
+  const {top, bottom} = await loadReorderPair(db, user, options, attributes);
+  const writeId = clientWriteId(c);
+  if (writeId === undefined) {
+    // Every row the move touches gets the requester's next revision
+    // (lib/revision).
+    const model = new OrderedModel(db, options);
+    await model.above(top, bottom, nextRevision(options, user.id));
+    return c.body(null, 200);
+  }
+  return reorderWithWriteId(c, user, options, {top, bottom, writeId});
 }

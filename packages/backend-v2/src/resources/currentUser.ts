@@ -1,6 +1,6 @@
+import {USER} from '@commandsnippets/api-shared';
 import {Hono} from 'hono';
 import type {AppEnv} from '../env';
-import {USER} from './resourceTypes';
 import {jsonApi} from './responses';
 import {resourceResponse} from './viewset';
 

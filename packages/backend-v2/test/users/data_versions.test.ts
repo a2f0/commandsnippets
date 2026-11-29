@@ -73,6 +73,10 @@ async function restoreOwn(client: ApiClient): Promise<number> {
 const listVersions = async (client: ApiClient) => {
   const response = await client.get(VERSIONS);
   expect(response.status).toBe(200);
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  expect(response.headers.get('Content-Type')).toContain(
+    'application/vnd.api+json'
+  );
   return dataVersionListDocumentSchema.parse(await json(response)).data;
 };
 

@@ -1,4 +1,5 @@
 import {
+  TEXT_ENTRY_REUSED,
   textEntryReusedCreateAttributesSchema,
   textEntryReusedCreateRelationshipsSchema,
   textEntryReusedListQuerySchema,
@@ -15,7 +16,6 @@ import {versionOf} from './dataVersions';
 import {clientUpdated} from './lww';
 import {textEntryResource, textEntryReusedResource} from './owned';
 import {resolveRelated} from './related';
-import {TEXT_ENTRY_REUSED} from './resourceTypes';
 import {createOnce, getOwned, listResponse, resourceResponse} from './viewset';
 
 export const entryReuseRoutes = new Hono<AppEnv>();

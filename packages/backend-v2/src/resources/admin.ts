@@ -7,6 +7,8 @@
  * owner-only routes as everyone.
  */
 import {
+  ADMIN_AUDIT_LOG_ENTRY,
+  ADMIN_USER,
   adminAuditLogListQuerySchema,
   adminUserListQuerySchema,
   adminUserUpdateAttributesSchema,
@@ -32,7 +34,6 @@ import {validateFields} from '../lib/validate';
 import {changeAccountStatus} from '../services/accounts';
 import {listEntries} from './entries';
 import {icontains} from './filters';
-import {ADMIN_AUDIT_LOG_ENTRY, ADMIN_USER} from './resourceTypes';
 import {jsonApi} from './responses';
 import {listTags} from './tags';
 import {listTagEntries} from './tagsEntries';
@@ -201,7 +202,7 @@ adminRoutes.on(['PATCH', 'PUT'], '/users/:id', async c => {
     throw fieldError(
       'is_active',
       'An account marked for deletion cannot be reactivated.',
-      'invalid'
+      CODES.invalid
     );
   }
   const active = marked ? false : (isActive ?? target.is_active);
@@ -214,14 +215,14 @@ adminRoutes.on(['PATCH', 'PUT'], '/users/:id', async c => {
     throw fieldError(
       'marked_for_deletion',
       'You cannot mark your own account for deletion.',
-      'invalid'
+      CODES.invalid
     );
   }
   if (target.id === staff.id && deactivating) {
     throw fieldError(
       'is_active',
       'You cannot deactivate your own account.',
-      'invalid'
+      CODES.invalid
     );
   }
 
