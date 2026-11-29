@@ -12,20 +12,25 @@ deploy_usage_error() {
   exit 2
 }
 
-# Set environment (staging or production) and dry_run (0 or 1) from the
-# arguments; --help prints usage and exits.
+# Set environment to staging or production, refusing a second, different one.
+deploy_set_environment() {
+  if [ -n "$environment" ] && [ "$environment" != "$1" ]; then
+    deploy_usage_error "name one environment, not $environment and $1"
+  fi
+  environment=$1
+}
+
+# Set environment, dry_run and rollback (each flag 0 or 1) from the arguments;
+# --help prints usage and exits.
 deploy_args() {
   environment=''
   dry_run=0
+  rollback=0
   for deploy_arg in "$@"; do
     case "$deploy_arg" in
-      staging | production)
-        if [ -n "$environment" ] && [ "$environment" != "$deploy_arg" ]; then
-          deploy_usage_error "name one environment, not $environment and $deploy_arg"
-        fi
-        environment=$deploy_arg
-        ;;
+      staging | production) deploy_set_environment "$deploy_arg" ;;
       --dry-run) dry_run=1 ;;
+      --rollback) rollback=1 ;;
       -h | --help)
         usage
         exit 0
@@ -35,6 +40,8 @@ deploy_args() {
   done
   [ -n "$environment" ] ||
     deploy_usage_error 'name an environment: staging or production'
+  [ "$rollback" = 0 ] || [ "$environment" = production ] ||
+    deploy_usage_error '--rollback is for production, which otherwise takes only the tip of origin/main'
 }
 
 # Run Wrangler in a package's directory, on Node as the package scripts run it.
@@ -49,9 +56,16 @@ deploy_package_script() {
   (cd "$repo_root/packages/$1" && bun run "$2")
 }
 
+# Print an error for the calling script and exit 1.
+deploy_fail() {
+  echo "$(basename -- "$0"): $1" >&2
+  exit 1
+}
+
 # A deploy ships the checkout as committed, so refuse uncommitted or untracked
-# files, which the builds would include. Production takes only commits on
-# origin/main, each of which merged through CI gate; an older one is a rollback.
+# files, which the builds would include. Production takes the tip of
+# origin/main, which merged through a pull request, so a checkout that was not
+# pulled cannot roll it back; an older commit of origin/main needs --rollback.
 deploy_require_checkout() {
   if [ -n "$(git -C "$repo_root" status --porcelain)" ]; then
     echo "$(basename -- "$0"): commit or remove these files first; a deploy ships only committed code:" >&2
@@ -60,10 +74,22 @@ deploy_require_checkout() {
   fi
   [ "$environment" = production ] || return 0
   git -C "$repo_root" fetch --quiet origin main
-  if ! git -C "$repo_root" merge-base --is-ancestor HEAD FETCH_HEAD; then
-    echo "$(basename -- "$0"): production deploys only commits on origin/main, and HEAD ($(git -C "$repo_root" rev-parse --short HEAD)) is not on it." >&2
-    exit 1
-  fi
+  deploy_head=$(git -C "$repo_root" rev-parse --short HEAD)
+  deploy_main=$(git -C "$repo_root" rev-parse --short FETCH_HEAD)
+  [ "$deploy_head" != "$deploy_main" ] || return 0
+  git -C "$repo_root" merge-base --is-ancestor HEAD FETCH_HEAD ||
+    deploy_fail "production deploys only commits on origin/main, and HEAD ($deploy_head) is not on it."
+  [ "$rollback" = 1 ] ||
+    deploy_fail "HEAD ($deploy_head) is behind origin/main ($deploy_main): pull, or pass --rollback to deploy this older commit to production."
+  echo "Rolling production back to $deploy_head; origin/main is at $deploy_main."
+}
+
+# Check the checkout (unless this is a dry run), then install the locked
+# dependencies, so a checkout pulled without an install cannot build with stale
+# ones.
+deploy_prepare() {
+  [ "$dry_run" = 1 ] || deploy_require_checkout
+  (cd "$repo_root" && bun install --frozen-lockfile)
 }
 
 # Build a static package (the web app or the website) for $environment and
@@ -71,26 +97,28 @@ deploy_require_checkout() {
 deploy_built_package() {
   deploy_package=$1
   deploy_target=$2
+  deploy_prepare
   if [ "$dry_run" = 1 ]; then
     deploy_package_script "$deploy_package" "build:$environment"
     deploy_wrangler "$deploy_package" deploy --dry-run --env "$environment"
     return
   fi
-  deploy_require_checkout
   deploy_package_script "$deploy_package" "deploy:$environment"
   sh "$repo_root/scripts/deploy/verifyDeployment.sh" "$environment" "$deploy_target"
 }
 
-# Run one deploy script for $environment as a step of a full deploy.
+# Run one deploy script for $environment, with this run's flags, as a step of
+# a full deploy.
 deploy_step() {
+  deploy_step_label=$1
+  deploy_step_script=$2
   deploy_step_started=$(date +%s)
-  echo "==> $1 ($environment)"
-  if [ "$dry_run" = 1 ]; then
-    sh "$repo_root/scripts/deploy/$2" "$environment" --dry-run
-  else
-    sh "$repo_root/scripts/deploy/$2" "$environment"
-  fi
-  echo "==> $1 done in $(($(date +%s) - deploy_step_started))s"
+  echo "==> $deploy_step_label ($environment)"
+  set -- "$environment"
+  [ "$dry_run" = 0 ] || set -- "$@" --dry-run
+  [ "$rollback" = 0 ] || set -- "$@" --rollback
+  sh "$repo_root/scripts/deploy/$deploy_step_script" "$@"
+  echo "==> $deploy_step_label done in $(($(date +%s) - deploy_step_started))s"
   echo
 }
 

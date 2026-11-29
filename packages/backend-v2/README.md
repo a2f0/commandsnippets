@@ -508,7 +508,7 @@ makes and its `--dry-run`):
 
 ```shell
 bun run deploy:staging      # this API, then the website, then the web app
-bun run deploy:production   # the same, for a commit on origin/main
+bun run deploy:production   # the same, for the tip of origin/main
 bun run deploy:api staging  # this API alone
 ```
 

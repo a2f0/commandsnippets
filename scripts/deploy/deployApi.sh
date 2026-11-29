@@ -16,10 +16,12 @@ still running (packages/backend-v2/README.md#deployment).
 
   --dry-run   List the unapplied migrations and bundle the Worker; change
               nothing.
+  --rollback  Deploy a commit older than origin/main's tip to production.
 USAGE
 }
 
 deploy_args "$@"
+deploy_prepare
 
 if [ "$dry_run" = 1 ]; then
   deploy_wrangler backend-v2 d1 migrations list DB --remote --env "$environment"
@@ -27,7 +29,6 @@ if [ "$dry_run" = 1 ]; then
   exit 0
 fi
 
-deploy_require_checkout
 echo "Bookmark to restore $environment's database to if this release goes wrong"
 echo "(bun x wrangler d1 time-travel restore DB --env $environment --bookmark <bookmark>,"
 echo "from packages/backend-v2):"

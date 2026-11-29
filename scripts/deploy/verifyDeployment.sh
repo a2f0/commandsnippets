@@ -21,7 +21,7 @@ environment=''
 targets=''
 for arg in "$@"; do
   case "$arg" in
-    staging | production) environment=$arg ;;
+    staging | production) deploy_set_environment "$arg" ;;
     api | website | app) targets="$targets $arg" ;;
     -h | --help)
       usage

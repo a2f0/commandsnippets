@@ -13,6 +13,7 @@ Builds the web app for the environment, deploys it, and waits until the
 environment's app serves this checkout's version.
 
   --dry-run   Build the app and validate the deploy; upload nothing.
+  --rollback  Deploy a commit older than origin/main's tip to production.
 USAGE
 }
 

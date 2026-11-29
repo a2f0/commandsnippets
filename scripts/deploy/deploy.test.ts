@@ -36,29 +36,36 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 /**
- * Logs each call as `bun <package dir>: <args>`, keeping what `secret bulk`
- * reads from stdin.
+ * Logs each call as `bun <dir>: <args>`, the directory relative to the
+ * checkout, keeping what `secret bulk` reads from stdin.
  */
 const BUN_STUB = `#!/bin/sh
-printf 'bun %s: %s\\n' "$(pwd -P | sed "s|^$TEST_REPO/||")" "$*" >>"$TEST_DIR/calls"
+dir=$(pwd -P | sed "s|^$TEST_REPO||; s|^/||")
+printf 'bun %s: %s\\n' "\${dir:-.}" "$*" >>"$TEST_DIR/calls"
 case "$*" in *'secret bulk'*) cat >"$TEST_DIR/stdin" ;; esac
 `;
 
 /**
- * Logs each URL. The API's healthcheck serves TEST_API_VERSION, after
- * TEST_STALE_CALLS calls that serve an older one, and the app's page
- * TEST_APP_VERSION.
+ * Logs each URL, failing for TEST_FAIL_URL. The API's healthcheck serves
+ * TEST_API_VERSION (no header when it is empty), after TEST_STALE_CALLS calls
+ * that serve an older one, and the app's page TEST_APP_VERSION.
  */
 const CURL_STUB = `#!/bin/sh
 for arg; do url=$arg; done
 printf 'curl %s\\n' "$url" >>"$TEST_DIR/calls"
 case "$url" in
+  "\${TEST_FAIL_URL:-}")
+    echo 'curl: (22) The requested URL returned error: 404' >&2
+    exit 22
+    ;;
   */healthcheck)
     count=$(($(cat "$TEST_DIR/count" 2>/dev/null || echo 0) + 1))
     echo "$count" >"$TEST_DIR/count"
     version=$TEST_API_VERSION
     [ "$count" -gt "\${TEST_STALE_CALLS:-0}" ] || version=0.0.1
-    printf 'HTTP/2 200\\r\\nAPI-Version: %s\\r\\n\\r\\n' "$version"
+    printf 'HTTP/2 200\\r\\n'
+    [ -z "$version" ] || printf 'API-Version: %s\\r\\n' "$version"
+    printf '\\r\\n'
     ;;
   https://app*) printf '<html lang="en" data-version="%s">' "$TEST_APP_VERSION" ;;
 esac
@@ -166,18 +173,23 @@ const HOSTS = {
 const wrangler = (pkg: string, env: string, args: string) =>
   `bun packages/${pkg}: x --no-install wrangler ${args} --env ${env}`;
 
+const INSTALL = 'bun .: install --frozen-lockfile';
+
 /** The calls of a full deploy to one environment. */
 function deployCalls(env: 'staging' | 'production'): string[] {
   const hosts = HOSTS[env];
   return [
+    INSTALL,
     wrangler('backend-v2', env, 'd1 time-travel info DB'),
     wrangler('backend-v2', env, 'd1 migrations apply DB --remote'),
     `bun packages/backend-v2: run deploy:${env}`,
     `curl ${hosts.api}/healthcheck`,
+    INSTALL,
     `bun packages/website: run deploy:${env}`,
     `curl ${hosts.website}/`,
     `curl ${hosts.website}/privacy/`,
     `curl ${hosts.website}/terms/`,
+    INSTALL,
     `bun packages/frontend: run deploy:${env}`,
     `curl ${hosts.app}/`,
   ];
@@ -189,15 +201,23 @@ test('a dry run builds and bundles everything and uploads nothing', () => {
   writeFileSync(path.join(clone.repo, 'untracked'), '');
   const result = run(clone, 'deployStaging.sh', ['--dry-run']);
   expect(result.exitCode).toBe(0);
-  expect(result.calls).toEqual([
-    wrangler('backend-v2', 'staging', 'd1 migrations list DB --remote'),
-    wrangler('backend-v2', 'staging', 'deploy --dry-run'),
-    'bun packages/website: run build:staging',
-    wrangler('website', 'staging', 'deploy --dry-run'),
-    'bun packages/frontend: run build:staging',
-    wrangler('frontend', 'staging', 'deploy --dry-run'),
-  ]);
+  expect(result.calls).toEqual(dryRunCalls('staging'));
 });
+
+/** The calls of a dry run of a full deploy to one environment. */
+function dryRunCalls(env: string): string[] {
+  return [
+    INSTALL,
+    wrangler('backend-v2', env, 'd1 migrations list DB --remote'),
+    wrangler('backend-v2', env, 'deploy --dry-run'),
+    INSTALL,
+    `bun packages/website: run build:${env}`,
+    wrangler('website', env, 'deploy --dry-run'),
+    INSTALL,
+    `bun packages/frontend: run build:${env}`,
+    wrangler('frontend', env, 'deploy --dry-run'),
+  ];
+}
 
 test('staging takes any committed checkout, a package at a time', () => {
   const clone = checkout();
@@ -209,13 +229,35 @@ test('staging takes any committed checkout, a package at a time', () => {
   expect(result.calls).toEqual(deployCalls('staging'));
 });
 
-test('production takes any commit on origin/main, including an older one', () => {
+test('production takes the tip of origin/main', () => {
+  const result = run(checkout(), 'deployProduction.sh');
+  expect(result.stderr).toBe('');
+  expect(result.exitCode).toBe(0);
+  expect(result.calls).toEqual(deployCalls('production'));
+});
+
+/** A clone whose HEAD is one commit behind origin's main. */
+function behindMain(): Checkout {
   const clone = checkout();
   commit(clone.repo, 'feat: newer');
   git(clone.repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
   git(clone.repo, 'switch', '-q', '--detach', 'HEAD~1');
-  const result = run(clone, 'deployProduction.sh');
+  return clone;
+}
+
+// A checkout that was not pulled must not roll production back unasked.
+test('production refuses an older commit of origin/main', () => {
+  const result = run(behindMain(), 'deployProduction.sh');
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('is behind origin/main');
+  expect(result.stderr).toContain('--rollback');
+  expect(result.calls).toEqual([]);
+});
+
+test('production takes an older commit of origin/main with --rollback', () => {
+  const result = run(behindMain(), 'deployProduction.sh', ['--rollback']);
   expect(result.exitCode).toBe(0);
+  expect(result.stdout).toContain('Rolling production back to');
   expect(result.calls).toEqual(deployCalls('production'));
 });
 
@@ -229,14 +271,20 @@ test('production refuses a commit that is not on origin/main', () => {
 });
 
 test.each([
-  ['deployStaging.sh', 'an untracked file', 'notes.txt'],
-  ['deployApi.sh', 'an untracked file', 'notes.txt'],
-  ['deployWebsite.sh', 'an untracked file', 'notes.txt'],
-  ['deployApp.sh', 'a changed file', 'packages/frontend/package.json'],
-])('%s refuses %s', (script, _kind, file) => {
+  ['deployStaging.sh', [], 'an untracked file', 'notes.txt'],
+  ['deployProduction.sh', [], 'an untracked file', 'notes.txt'],
+  ['deployApi.sh', ['staging'], 'an untracked file', 'notes.txt'],
+  ['deployWebsite.sh', ['staging'], 'an untracked file', 'notes.txt'],
+  [
+    'deployApp.sh',
+    ['production'],
+    'a changed file',
+    'packages/frontend/package.json',
+  ],
+])('%s %j refuses %s', (script, args, _kind, file) => {
   const clone = checkout();
   writeFileSync(path.join(clone.repo, file), '{}');
-  const result = run(clone, script, ['staging']);
+  const result = run(clone, script, args);
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain(file);
   expect(result.calls).toEqual([]);
@@ -263,7 +311,7 @@ test('an API that never serves the new version stops the deploy', () => {
     `FAIL: ${HOSTS.staging.api} serves API-Version 1.2.3`
   );
   expect(result.calls).toEqual([
-    ...deployCalls('staging').slice(0, 4),
+    ...deployCalls('staging').slice(0, 5),
     `curl ${HOSTS.staging.api}/healthcheck`,
   ]);
 });
@@ -276,8 +324,60 @@ test('the app check fails while the app serves another build', () => {
   expect(result.stderr).toContain('does not serve version 4.5.6 yet');
 });
 
+test('a full check covers the API, the website and the app', () => {
+  const result = run(checkout(), 'verifyDeployment.sh', ['production']);
+  expect(result.exitCode).toBe(0);
+  expect(result.calls).toEqual(deployCalls('production').filter(isCurl));
+});
+
+const isCurl = (call: string) => call.startsWith('curl ');
+
+test('the website check fails while a page does not load', () => {
+  const page = `${HOSTS.staging.website}/terms/`;
+  const result = run(
+    checkout(),
+    'verifyDeployment.sh',
+    ['staging', 'website'],
+    {
+      TEST_FAIL_URL: page,
+    }
+  );
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain(
+    `FAIL: ${HOSTS.staging.website} serves its pages`
+  );
+  expect(result.calls.filter(call => call === `curl ${page}`)).toHaveLength(2);
+});
+
+test('the API check fails without an API-Version header', () => {
+  const result = run(checkout(), 'verifyDeployment.sh', ['staging', 'api'], {
+    TEST_API_VERSION: '',
+  });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('serves API-Version (none), not 1.2.3 yet');
+});
+
 test('deployEverything deploys staging, then production', () => {
   const result = run(checkout(), 'deployEverything.sh');
+  expect(result.exitCode).toBe(0);
+  expect(result.calls).toEqual([
+    ...deployCalls('staging'),
+    ...deployCalls('production'),
+  ]);
+});
+
+test('deployEverything --dry-run dry-runs staging, then production', () => {
+  const result = run(checkout(), 'deployEverything.sh', ['--dry-run']);
+  expect(result.exitCode).toBe(0);
+  expect(result.calls).toEqual([
+    ...dryRunCalls('staging'),
+    ...dryRunCalls('production'),
+  ]);
+});
+
+// Staging takes any commit, so only production is passed --rollback.
+test('deployEverything --rollback rolls back staging, then production', () => {
+  const result = run(behindMain(), 'deployEverything.sh', ['--rollback']);
   expect(result.exitCode).toBe(0);
   expect(result.calls).toEqual([
     ...deployCalls('staging'),
@@ -297,7 +397,14 @@ test.each([
   ['deployApi.sh', [], 'name an environment'],
   ['deployApp.sh', ['prod'], 'unknown argument: prod'],
   ['deployStaging.sh', ['production'], 'not staging and production'],
+  ['deployStaging.sh', ['--rollback'], '--rollback is for production'],
+  ['deployEverything.sh', ['staging'], 'takes no environment'],
   ['verifyDeployment.sh', ['staging', 'db'], 'unknown argument: db'],
+  [
+    'verifyDeployment.sh',
+    ['staging', 'production'],
+    'not staging and production',
+  ],
   ['putApiSecrets.sh', ['--force'], 'unknown argument: --force'],
 ])('%s %j is a usage error', (script, args, message) => {
   const result = run(checkout(), script, args);
@@ -343,6 +450,13 @@ test.each([
     `${SECRETS.join('\n')}\n`
   );
   expect(result.stdout + result.stderr).not.toMatch(/github-|google-/);
+});
+
+test('putApiSecrets refuses a tier without worker.env', () => {
+  const result = run(checkout(), 'putApiSecrets.sh', ['production']);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('.secrets/prod/worker.env is missing');
+  expect(result.calls).toEqual([]);
 });
 
 test('putApiSecrets refuses a file missing a secret', () => {

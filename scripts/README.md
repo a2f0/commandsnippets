@@ -48,10 +48,13 @@ or `production`:
 | `bun run deploy:verify <env> [api] [website] [app]` | Nothing: checks the live hostnames |
 | `sh scripts/deploy/putApiSecrets.sh <env>` | The API Worker's OAuth secrets, from `.secrets` |
 
-Each deploy refuses uncommitted or untracked files, which the builds would
-ship. Production also takes only commits on `origin/main`, each of which passed
-`CI gate`; an older one is a rollback. The API's deploy prints a D1 Time Travel
-bookmark to restore from before it applies migrations (see
+Each deploy installs the locked dependencies and refuses uncommitted or
+untracked files, which the builds would ship. Production also takes only the
+tip of `origin/main`, so a checkout that was not pulled cannot roll it back;
+check that commit's `CI gate` on `main` first, since `main` can be red. Pass
+`--rollback` to deploy an older commit of `origin/main` to production. The
+API's deploy prints a D1 Time Travel bookmark to restore from before it applies
+migrations (see
 [backend deployment](../packages/backend-v2/README.md#deployment)). Each
 package's deploy then waits, for about two minutes at most, until its hostname
 serves this checkout: the API's `API-Version` header and the app's
@@ -63,6 +66,6 @@ A failed step stops the rest, and every step is safe to rerun, so fix the
 failure and run the deploy again. When a release removes something from the API
 that older app builds read, deploy the app alone first.
 
-`--dry-run`, on any deploy, builds every package, bundles it with
-`wrangler deploy --dry-run`, and lists the API's unapplied migrations, without
-uploading anything or checking the checkout.
+`--dry-run`, on any deploy, installs the locked dependencies, builds every
+package, bundles it with `wrangler deploy --dry-run`, and lists the API's
+unapplied migrations, without uploading anything or checking the checkout.

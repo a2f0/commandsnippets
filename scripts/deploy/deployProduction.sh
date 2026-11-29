@@ -12,11 +12,11 @@ Usage: $(basename -- "$0") [--dry-run]
 Deploys the API (deployApi.sh), then the website (deployWebsite.sh), then the
 web app (deployApp.sh) to production, each checked on its public hostname before
 the next starts. Every step is safe to rerun, so after a failure, fix it and
-run this again.
-Production takes only commits on origin/main.
+run this again. Production takes the tip of origin/main, so pull first.
 
   --dry-run   Build and bundle everything and list the API's unapplied
               migrations; upload nothing.
+  --rollback  Deploy a commit older than origin/main's tip.
 USAGE
 }
 
