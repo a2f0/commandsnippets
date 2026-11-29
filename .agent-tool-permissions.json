@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "agentToolVersion": "0.1.83",
+  "agentToolVersion": "0.1.84",
   "scope": "all",
   "claude": {
     "allow": [
@@ -39,6 +39,7 @@
       "Bash(bun run agent-tool review carry *)",
       "Bash(bun run agent-tool images list *)",
       "Bash(bun run agent-tool graph check *)",
+      "Bash(bun run agent-tool deslop *)",
       "Bash(bun run agent-tool state-machines *)",
       "Bash(bun run agent-tool permissions show *)",
       "Bash(bun run agent-tool permissions check *)",
@@ -111,6 +112,7 @@
       "Bash(node_modules/.bin/agent-tool review carry *)",
       "Bash(node_modules/.bin/agent-tool images list *)",
       "Bash(node_modules/.bin/agent-tool graph check *)",
+      "Bash(node_modules/.bin/agent-tool deslop *)",
       "Bash(node_modules/.bin/agent-tool state-machines *)",
       "Bash(node_modules/.bin/agent-tool permissions show *)",
       "Bash(node_modules/.bin/agent-tool permissions check *)",
@@ -183,6 +185,7 @@
       "Bash(agent-tool review carry *)",
       "Bash(agent-tool images list *)",
       "Bash(agent-tool graph check *)",
+      "Bash(agent-tool deslop *)",
       "Bash(agent-tool state-machines *)",
       "Bash(agent-tool permissions show *)",
       "Bash(agent-tool permissions check *)",
@@ -225,6 +228,6 @@
   },
   "codex": {
     "file": ".codex/rules/agent-tool.rules",
-    "sha256": "a922b9c13f27db50bdc28d69283f0f2c9fca464b9b067aa39a5cbf2ac3acad44"
+    "sha256": "2c4e8015d72af220894959b5536f9663b3267b228fde1d6f6411eac2fb031f19"
   }
 }
