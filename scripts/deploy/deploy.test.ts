@@ -268,6 +268,29 @@ test('production refuses a commit that is not on origin/main', () => {
   expect(result.calls).toEqual([]);
 });
 
+test('production fails closed when origin cannot be read', () => {
+  const clone = checkout();
+  git(clone.repo, 'remote', 'set-url', 'origin', path.join(clone.dir, 'gone'));
+  const result = run(clone, 'deployProduction.sh');
+  expect(result.exitCode).not.toBe(0);
+  expect(result.calls).toEqual([]);
+});
+
+// What a run records covers only checks at least as strict as the step's own.
+test.each(['staging', 'dry-run'])(
+  'a %s check does not pass production',
+  kind => {
+    const clone = behindMain();
+    const head = git(clone.repo, 'rev-parse', 'HEAD');
+    const result = run(clone, 'deployProduction.sh', [], {
+      DEPLOY_CHECKED_COMMIT: `${kind} ${head}`,
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('is behind origin/main');
+    expect(result.calls).toEqual([]);
+  }
+);
+
 // Later steps take the commit the deploy checked, though main moved on.
 test('a production deploy finishes after origin/main moves on', () => {
   const clone = checkout();
@@ -545,4 +568,22 @@ test('a putApiSecrets dry run names the secrets and uploads nothing', () => {
   expect(result.stdout).toContain('GOOGLE_CLIENT_SECRET');
   expect(result.stdout).not.toMatch(/github-|google-/);
   expect(result.calls).toEqual([]);
+});
+
+test('every root deploy and dev script runs a script that exists', () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const {scripts} = JSON.parse(
+    readFileSync(path.join(root, 'package.json'), 'utf8')
+  ) as {scripts: Record<string, string>};
+  const launchers = Object.entries(scripts).filter(([name]) =>
+    /^(deploy|dev):/.test(name)
+  );
+  expect(launchers.length).toBeGreaterThan(0);
+  for (const [name, command] of launchers) {
+    const file = /^sh (scripts\/\S+\.sh)$/.exec(command)?.[1];
+    expect({
+      name,
+      exists: Boolean(file && existsSync(path.join(root, file))),
+    }).toEqual({name, exists: true});
+  }
 });

@@ -12,8 +12,8 @@ Usage: $(basename -- "$0") <staging|production> [api] [website] [app]
 Checks that the API's API-Version header and the web app's data-version match
 this checkout's package versions, and that the website's pages load; name
 targets to check only those. A new deployment can take a moment to reach every
-edge, so each check retries for about two minutes (DEPLOY_VERIFY_ATTEMPTS
-tries, DEPLOY_VERIFY_DELAY seconds apart).
+edge, so each check retries: DEPLOY_VERIFY_ATTEMPTS tries (24),
+DEPLOY_VERIFY_DELAY seconds apart (5), each request allowed 10 seconds.
 USAGE
 }
 
@@ -50,7 +50,7 @@ package_version() {
 }
 
 fetch() {
-  curl --fail --silent --show-error --max-time 15 "$@"
+  curl --fail --silent --show-error --max-time 10 "$@"
 }
 
 # Run a check until it passes, or fail after the last attempt.

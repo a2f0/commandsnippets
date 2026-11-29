@@ -91,24 +91,38 @@ deploy_require_main() {
   echo "Rolling production back to $deploy_head; origin/main is at $deploy_main."
 }
 
+# Whether DEPLOY_CHECKED_COMMIT says an earlier step of this run made the
+# checks this one needs, for this commit. A production check covers staging
+# and dry runs, and a staging check covers dry runs.
+deploy_checked() {
+  case "${DEPLOY_CHECKED_COMMIT:-}" in
+    "production $deploy_commit") return 0 ;;
+    "staging $deploy_commit") [ "$environment" = staging ] || [ "$dry_run" = 1 ] ;;
+    "dry-run $deploy_commit") [ "$dry_run" = 1 ] ;;
+    *) return 1 ;;
+  esac
+}
+
 # Check the checkout (unless this is a dry run) and install the locked
 # dependencies, so a checkout pulled without an install cannot build with stale
-# ones. A run does this once: it pins the commit it checked in
-# DEPLOY_CHECKED_COMMIT for the steps it starts, so origin/main moving during a
-# full deploy cannot stop its later steps. Each step still refuses files
-# changed since.
+# ones. A run does this once: it records what it checked, and for which commit,
+# in DEPLOY_CHECKED_COMMIT (internal to a run) for the steps it starts, so
+# origin/main moving during a full deploy cannot stop its later steps. Each
+# step still refuses files changed since.
 deploy_prepare() {
   deploy_commit=$(git -C "$repo_root" rev-parse HEAD)
-  if [ "${DEPLOY_CHECKED_COMMIT:-}" = "$deploy_commit" ]; then
+  if deploy_checked; then
     [ "$dry_run" = 1 ] || deploy_require_committed
     return 0
   fi
-  if [ "$dry_run" = 0 ]; then
+  if [ "$dry_run" = 1 ]; then
+    DEPLOY_CHECKED_COMMIT="dry-run $deploy_commit"
+  else
     deploy_require_committed
     [ "$environment" != production ] || deploy_require_main
+    DEPLOY_CHECKED_COMMIT="$environment $deploy_commit"
   fi
   (cd "$repo_root" && bun install --frozen-lockfile)
-  DEPLOY_CHECKED_COMMIT=$deploy_commit
   export DEPLOY_CHECKED_COMMIT
 }
 

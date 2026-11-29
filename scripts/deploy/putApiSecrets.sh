@@ -20,8 +20,10 @@ be deployed first, and again only to rotate them.
 USAGE
 }
 
+for arg in "$@"; do
+  [ "$arg" != --rollback ] || deploy_usage_error 'unknown argument: --rollback'
+done
 deploy_args "$@"
-[ "$rollback" = 0 ] || deploy_usage_error 'unknown argument: --rollback'
 
 names='GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET'
 tier=$environment

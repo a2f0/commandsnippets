@@ -32,9 +32,10 @@ application README for its test and deployment commands.
 
 ## Deploying
 
-Deploys run by hand from a checkout. CI deploys only the production API, and
-only while the `BACKEND_V2_DEPLOY` repository variable is `true`; then each
-push to `main` redeploys the API over a manual deploy or rollback (see
+Deploys run by hand from a checkout. CI deploys only the API, and only while
+the `BACKEND_V2_DEPLOY` repository variable is `true`; then each push to `main`
+redeploys the production API, and each push to `staging` the staging API, over
+a manual deploy or rollback (see
 [CI and merge requirements](../docs/ci-merge-gate.md)). Wrangler uses its own
 login (`bunx wrangler login`) or `CLOUDFLARE_API_TOKEN`. `<env>` is `staging`
 or `production`:
@@ -61,7 +62,7 @@ restore the database to the bookmark an API deploy printed, losing the writes
 since. The API's deploy prints a D1 Time Travel bookmark to restore from
 before it applies migrations (see
 [backend deployment](../packages/backend-v2/README.md#deployment)). Each
-package's deploy then waits, for about two minutes at most, until its hostname
+package's deploy then waits (24 tries, 5 seconds apart) until its hostname
 serves this checkout: the API's `API-Version` header and the app's
 `data-version` match their package versions, and the website's pages load.
 A release that leaves a package's version alone (one that changes only
