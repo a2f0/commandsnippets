@@ -104,8 +104,8 @@ export class OrderedModel {
       if (await this.to(self, target, now, ref, beforeRank, record)) {
         return;
       }
-      // Someone else moved `self`, `ref`, or the neighbor between our read
-      // and write (the target was computed from them); re-read and recompute.
+      // Someone else moved `self`, `ref`, or the rank before `ref` between our
+      // read and write (the target was computed from them); re-read and recompute.
       [self, ref] = await Promise.all([this.reload(self), this.reload(ref)]);
     }
     throw ApiError.of(

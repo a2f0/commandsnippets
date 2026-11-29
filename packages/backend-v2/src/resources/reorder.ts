@@ -72,14 +72,12 @@ async function loadReorderPair(
  */
 async function reorderWithWriteId(
   c: Context<AppEnv>,
-  db: Db,
   user: User,
   options: ReorderOptions,
-  model: OrderedModel,
-  top: OrderedRow,
-  bottom: OrderedRow,
-  writeId: string
+  {top, bottom, writeId}: {top: OrderedRow; bottom: OrderedRow; writeId: string}
 ): Promise<Response> {
+  const db = c.get('db');
+  const model = new OrderedModel(db, options);
   const applied = async () =>
     (
       await db
@@ -144,13 +142,13 @@ export async function reorder(
   const db = c.get('db');
   const {attributes} = await parseResource(c.req.raw, {type: options.type});
   const {top, bottom} = await loadReorderPair(db, user, options, attributes);
-  const model = new OrderedModel(db, options);
   const writeId = clientWriteId(c);
   if (writeId === undefined) {
     // Every row the move touches gets the requester's next revision
     // (lib/revision).
+    const model = new OrderedModel(db, options);
     await model.above(top, bottom, nextRevision(options, user.id));
     return c.body(null, 200);
   }
-  return reorderWithWriteId(c, db, user, options, model, top, bottom, writeId);
+  return reorderWithWriteId(c, user, options, {top, bottom, writeId});
 }

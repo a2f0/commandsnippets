@@ -182,7 +182,7 @@ describe('GET /api/v1/user/backup', () => {
     });
   });
 
-  it('refuses a version deleted between lookup and the backup batch', async () => {
+  it('refuses a version deleted before the backup batch reads it', async () => {
     const client = base.user1Client;
     const backup = await backupOf(client);
     expect(backup.entries.length).toBeGreaterThan(0);
