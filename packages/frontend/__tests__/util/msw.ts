@@ -73,8 +73,27 @@ function offlineForWrites(): void {
   );
 }
 
+/** Let the next `POST` to `API + path` reach the mock API, then drop its answer. */
+function dropNextPostResponse(path: string): void {
+  server.use(
+    http.post(
+      `${API}${path}`,
+      async ({request}) => {
+        await fetch(request.url, {
+          method: 'POST',
+          headers: request.headers,
+          body: await request.text(),
+        });
+        return HttpResponse.error();
+      },
+      {once: true}
+    )
+  );
+}
+
 export {
   API,
+  dropNextPostResponse,
   HOST,
   offlineForWrites,
   recordRequests,

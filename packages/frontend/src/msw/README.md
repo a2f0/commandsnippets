@@ -105,7 +105,8 @@ other of the user's rows in its table), and tagging and untagging do what the
 API's triggers do (the entry's `tag_count`, the tag's `entry_count` and
 `date_last_used`) and advance the entry's revision and junction linkage. Their
 request documents are checked as the API checks them (`requests.ts`), with the
-same error documents. `__tests__/src/msw/handlers.spec.ts` covers this.
+same error documents. `__tests__/src/msw/handlers.spec.ts`,
+`junctionHandlers.spec.ts`, and `backupHandlers.spec.ts` cover this.
 
 Every response is what the API would send, typed with
 `@commandsnippets/api-shared`'s document types and built with

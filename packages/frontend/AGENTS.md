@@ -216,7 +216,8 @@ console.error('ERROR: Build failed');
   - `msw.ts` - an `msw/node` server of the mock API (`src/msw/handlers.ts`),
     with the entries of `test/mocks/entries/entriesResponse.ts`: a spec
     serves it with `serveMockApi()` (never a server of its own), overrides a
-    route with `server.use`, and records what it sends with
+    route with `server.use`, simulates a dropped POST answer with
+    `dropNextPostResponse(path)`, and records what it sends with
     `recordRequests(pick)`
   - `documents.ts` - request documents and headers specs send the mock API
     themselves (`JSON_API`, `tagEntryDocument`, `reorderDocument`)
