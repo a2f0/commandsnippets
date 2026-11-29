@@ -9,6 +9,7 @@ import {fail} from '../../issues';
 import {noFieldsSchema, updateDocumentSchema} from '../../jsonapi/request';
 import {CODES, MESSAGES} from '../../messages';
 import {type ListParams, listQuerySchema} from '../../query';
+import {isRecord} from '../../records';
 import {ADMIN_USER} from '../types';
 
 // Users
@@ -27,10 +28,7 @@ export const adminUserUpdateAttributesSchema = z.pipe(
     // A plain object first, so anything else fails validation instead of
     // throwing below (the request envelope already turns non-objects into
     // {}). Not z.record: it drops a `__proto__` key, which must be refused.
-    z.custom<Record<string, unknown>>(
-      value =>
-        typeof value === 'object' && value !== null && !Array.isArray(value)
-    ),
+    z.custom<Record<string, unknown>>(isRecord),
     z.transform((attributes: Record<string, unknown>, ctx) => {
       const readOnly = Object.keys(attributes).find(
         name => !Object.hasOwn(writableSchema.shape, name)

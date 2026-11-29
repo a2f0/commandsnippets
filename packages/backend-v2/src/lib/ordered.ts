@@ -1,8 +1,8 @@
 /**
  * A port of django-ordered-model (3.7) semantics used by Tag and
  * TagTextEntryThroughModel: new rows go to the bottom (`max + 1`, or 0), and
- * `above()`/`below()` move a row next to a reference row by shifting the rows
- * in between, bumping `date_updated` on every row they touch (the Django code
+ * `above()` moves a row directly before a reference row by shifting the rows
+ * in between, bumping `date_updated` on every row it touches (the Django code
  * passed `extra_update={"date_updated": now}`) so a sync by revision picks
  * the new ranks up.
  *
@@ -10,7 +10,7 @@
  * - Ranks are scoped (`order_with_respect_to`): tags per user, junctions per
  *   tag. Django ranked every row in one global sequence; relative order within
  *   a scope is the same either way.
- * - Deletes leave gaps rather than compacting. `above`/`below`/`to` never need
+ * - Deletes leave gaps rather than compacting. `above`/`to` never need
  *   dense ranks, and compaction silently rewrote ranks clients had cached
  *   without bumping `date_updated`.
  *
@@ -59,12 +59,6 @@ export interface OrderedRow {
 
 const MAX_ATTEMPTS = 3;
 
-/** The neighbor rank a move's target was read from, to guard against. */
-interface Neighbor {
-  side: 'before' | 'after';
-  rank: number;
-}
-
 export class OrderedModel {
   constructor(
     private readonly db: Db,
@@ -87,30 +81,10 @@ export class OrderedModel {
    * the move's transaction, right after the statement that moves the rows
    * (`changes()` is that statement's): a failure of it undoes the move.
    */
-  above(
-    self: OrderedRow,
-    ref: OrderedRow,
-    now: string | SQL,
-    record?: SQL
-  ): Promise<void> {
-    return this.move(self, ref, now, 'above', record);
-  }
-
-  /** Move `self` directly below (after) `ref` (see `above`). */
-  below(
-    self: OrderedRow,
-    ref: OrderedRow,
-    now: string | SQL,
-    record?: SQL
-  ): Promise<void> {
-    return this.move(self, ref, now, 'below', record);
-  }
-
-  private async move(
+  async above(
     initialSelf: OrderedRow,
     initialRef: OrderedRow,
     now: string | SQL,
-    direction: 'above' | 'below',
     record?: SQL
   ): Promise<void> {
     if (initialSelf.scope !== initialRef.scope) {
@@ -122,20 +96,12 @@ export class OrderedModel {
       if (self.order === ref.order) {
         return;
       }
-      // Moving across a gap, the target is the reference's neighbor, which a
-      // concurrent move can change without touching `self` or `ref`: guard it.
-      let target: number;
-      let neighbor: Neighbor | undefined;
-      if (direction === 'above' && self.order < ref.order) {
-        target = (await this.neighbor(ref, 'before')) ?? 0;
-        neighbor = {side: 'before', rank: target};
-      } else if (direction === 'below' && self.order > ref.order) {
-        target = (await this.neighbor(ref, 'after')) ?? 0;
-        neighbor = {side: 'after', rank: target};
-      } else {
-        target = ref.order;
-      }
-      if (await this.to(self, target, now, ref, neighbor, record)) {
+      // Moving across a gap, the target is the rank right before `ref`, which
+      // a concurrent move can change without touching `self` or `ref`: guard it.
+      const beforeRank =
+        self.order < ref.order ? ((await this.before(ref)) ?? 0) : undefined;
+      const target = beforeRank ?? ref.order;
+      if (await this.to(self, target, now, ref, beforeRank, record)) {
         return;
       }
       // Someone else moved `self`, `ref`, or the neighbor between our read
@@ -159,7 +125,7 @@ export class OrderedModel {
     target: number,
     now: string | SQL,
     ref?: OrderedRow,
-    neighbor?: Neighbor,
+    beforeRank?: number,
     record?: SQL
   ): Promise<boolean> {
     if (self.order === target) {
@@ -176,9 +142,9 @@ export class OrderedModel {
     const refGuard =
       ref === undefined ? sql`` : sql`AND ${this.rankOf(ref)} = ${ref.order}`;
     const neighborGuard =
-      ref === undefined || neighbor === undefined
+      ref === undefined || beforeRank === undefined
         ? sql``
-        : sql`AND ${this.neighborRank(ref, neighbor.side)} = ${neighbor.rank}`;
+        : sql`AND ${this.rankBefore(ref)} = ${beforeRank}`;
     const move = sql`
       UPDATE ${table}
       SET ${sql.identifier(order.name)} = CASE
@@ -229,32 +195,25 @@ export class OrderedModel {
     return sql`(${mine} = ${theirs} OR (${mine} < ${theirs} AND NOT EXISTS (SELECT 1 FROM ${table} WHERE ${scope} = ${ref.scope} ${this.live()} AND ${order} > ${mine} AND ${order} < ${theirs})))`;
   }
 
-  /** The rank just before or after `ref` in its scope, as SQL. */
-  private neighborRank(ref: OrderedRow, side: 'before' | 'after'): SQL {
+  /** The rank just before `ref` in its scope, as SQL. */
+  private rankBefore(ref: OrderedRow): SQL {
     const {table, order, scope} = this.spec;
-    const live = this.live();
-    return side === 'before'
-      ? sql`(SELECT MAX(${order}) FROM ${table} WHERE ${scope} = ${ref.scope} ${live} AND ${order} < ${ref.order})`
-      : sql`(SELECT MIN(${order}) FROM ${table} WHERE ${scope} = ${ref.scope} ${live} AND ${order} > ${ref.order})`;
+    return sql`(SELECT MAX(${order}) FROM ${table} WHERE ${scope} = ${ref.scope} ${this.live()} AND ${order} < ${ref.order})`;
   }
 
-  private async neighbor(
-    ref: OrderedRow,
-    side: 'before' | 'after'
-  ): Promise<number | null> {
+  private async before(ref: OrderedRow): Promise<number | null> {
     const row = await this.db.get<{value: number | null}>(
-      sql`SELECT ${this.neighborRank(ref, side)} AS value`
+      sql`SELECT ${this.rankBefore(ref)} AS value`
     );
     return row?.value ?? null;
   }
 
   /** `row` as it is now: not found once it is out of the order. */
   private async reload(row: OrderedRow): Promise<OrderedRow> {
-    const {table, id, order, scope, owner, ranked} = this.spec;
+    const {table, id, order, scope, owner} = this.spec;
     const ownerColumn = owner === undefined ? sql`` : sql`, ${owner} AS owner`;
-    const live = ranked === undefined ? sql`` : sql`AND ${ranked}`;
     const fresh = await this.db.get<OrderedRow>(
-      sql`SELECT ${id} AS id, ${order} AS "order", ${scope} AS scope ${ownerColumn} FROM ${table} WHERE ${id} = ${row.id} ${live}`
+      sql`SELECT ${id} AS id, ${order} AS "order", ${scope} AS scope ${ownerColumn} FROM ${table} WHERE ${id} = ${row.id} ${this.live()}`
     );
     if (fresh === undefined) {
       throw notFound('Not found.');

@@ -1,4 +1,5 @@
 import {
+  TAG_TEXT_ENTRY,
   tagTextEntryCreateRelationshipsSchema,
   tagTextEntryListQuerySchema,
 } from '@commandsnippets/api-shared';
@@ -17,7 +18,6 @@ import {tagResource, tagTextEntryResource, textEntryResource} from './owned';
 import {publicJunction} from './publicPolicy';
 import {resolveRelated} from './related';
 import {reorder} from './reorder';
-import {TAG_TEXT_ENTRY} from './resourceTypes';
 import {
   findJunction,
   insertJunction,

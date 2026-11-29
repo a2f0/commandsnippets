@@ -16,8 +16,25 @@
  */
 import {writeFileSync} from 'node:fs';
 import {parseOrUsage, takeFlag, UsageError} from './args';
-import {run} from './process';
-import {sqlLiteral} from './sql';
+
+/** A SQL string literal: quoted, with its quotes doubled. */
+function sqlLiteral(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
+/** Run a command to completion, capturing its output and exit code. */
+async function run(
+  command: string[],
+  cwd: string
+): Promise<{stdout: string; stderr: string; code: number}> {
+  const proc = Bun.spawn(command, {cwd, stdout: 'pipe', stderr: 'pipe'});
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  return {stdout, stderr, code};
+}
 
 export type Row = Record<string, string | number | null>;
 
@@ -260,7 +277,7 @@ function wranglerQuery(
         '--command',
         sql,
       ],
-      {cwd: `${import.meta.dirname}/../..`}
+      `${import.meta.dirname}/../..`
     );
     if (code !== 0) {
       throw new Error(`wrangler d1 execute failed:\n${stderr || stdout}`);

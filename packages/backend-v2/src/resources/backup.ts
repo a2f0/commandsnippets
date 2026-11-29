@@ -27,12 +27,7 @@ import {
 import type {AppEnv} from '../env';
 import {isoformat, now} from '../lib/clock';
 import {notFound} from '../lib/errors';
-import {
-  findVersionNumber,
-  versionNumber,
-  versionOf,
-  versionWhere,
-} from './dataVersions';
+import {parseVersionNumber, versionOf, versionWhere} from './dataVersions';
 
 export const backupRoutes = new Hono<AppEnv>();
 
@@ -41,17 +36,10 @@ const taggedTag = alias(tags, 'tagged_tag');
 const taggedEntry = alias(textEntries, 'tagged_entry');
 const reusedEntry = alias(textEntries, 'reused_entry');
 
-/** The version a backup is of: `?version=`, one of the user's, else theirs. */
-function backupVersion(
-  c: Context<AppEnv>,
-  user: User
-): Promise<number> | number {
+/** The version a backup is of: `?version=`, else the user's active one. */
+function backupVersion(c: Context<AppEnv>, user: User): number {
   const param = c.req.query('version');
-  return param === undefined
-    ? versionOf(c, user)
-    : versionNumber(param, version =>
-        findVersionNumber(c.get('db'), user.id, version)
-      );
+  return param === undefined ? versionOf(c, user) : parseVersionNumber(param);
 }
 
 /** Build the queries for `userId`'s live rows of `version`. */
@@ -200,7 +188,7 @@ function toBackup(
 
 backupRoutes.get('/', async c => {
   const user = requireUser(c);
-  const version = await backupVersion(c, user);
+  const version = backupVersion(c, user);
   const rows = await readBackupRows(c.get('db'), user.id, version);
   return c.json(toBackup(user, rows), 200, {'Cache-Control': 'no-store'});
 });

@@ -1,4 +1,5 @@
 import {
+  TAG,
   tagListQuerySchema,
   tagUpdateAttributesSchema,
 } from '@commandsnippets/api-shared';
@@ -21,7 +22,6 @@ import {
   publicTagFields,
 } from './publicPolicy';
 import {reorder} from './reorder';
-import {TAG} from './resourceTypes';
 import {createTag} from './tagCreate';
 import {
   getOwned,

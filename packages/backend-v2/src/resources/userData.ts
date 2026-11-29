@@ -2,6 +2,7 @@
 import {
   CODES,
   DATA_ACCESS_HEADER,
+  DATA_OWNER,
   DATA_OWNER_ID_HEADER,
   PUBLIC_REVISION_HEADER,
 } from '@commandsnippets/api-shared';
@@ -12,7 +13,6 @@ import type {AppEnv} from '../env';
 import {ApiError, notFound} from '../lib/errors';
 import {document} from '../lib/jsonapi/serialize';
 import {listEntries} from './entries';
-import {DATA_OWNER} from './resourceTypes';
 import {jsonApi} from './responses';
 import {listTags} from './tags';
 import {listTagEntries} from './tagsEntries';

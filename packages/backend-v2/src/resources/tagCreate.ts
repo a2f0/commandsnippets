@@ -5,7 +5,7 @@
  * it is called now, as its first attempt was answered (201 when that attempt
  * made the tag): a queued create retried after a lost answer is made once.
  */
-import {tagCreateAttributesSchema} from '@commandsnippets/api-shared';
+import {TAG, tagCreateAttributesSchema} from '@commandsnippets/api-shared';
 import {and, eq, inArray, type SQL, sql} from 'drizzle-orm';
 import type {Context} from 'hono';
 import * as z from 'zod/mini';
@@ -17,12 +17,12 @@ import type {AppEnv} from '../env';
 import {now} from '../lib/clock';
 import {parseResource} from '../lib/jsonapi/request';
 import {OrderedModel} from '../lib/ordered';
+import {requireSql} from '../lib/sqlConditions';
 import {validateFields} from '../lib/validate';
 import {versionOf} from './dataVersions';
 import {appliesAfter, clientUpdated, retryWrite, writtenBefore} from './lww';
 import {tagOrdering} from './orderings';
 import {nextRevision, tagResource} from './owned';
-import {TAG} from './resourceTypes';
 import {resourceResponse} from './viewset';
 
 /** A create, as the request makes it. */
@@ -132,12 +132,13 @@ async function reviveOrStamp(
   existing: Tag
 ): Promise<Tag | undefined> {
   const {db, user, clientId, at} = create;
-  const asRead =
+  const asRead = requireSql(
     and(
       eq(tags.id, existing.id),
       eq(tags.name, existing.name),
       eq(tags.is_deleted, existing.is_deleted)
-    ) ?? sql`0`;
+    )
+  );
   // Deleted (or created) after this create was made: that stands.
   if (!appliesAfter(existing.client_updated, at)) {
     if (clientId !== undefined) {
@@ -168,12 +169,14 @@ async function reviveOrStamp(
     // The tag as this update left it.
     reserve(
       create,
-      and(
-        eq(tags.id, existing.id),
-        eq(tags.name, existing.name),
-        eq(tags.is_deleted, false),
-        eq(tags.client_updated, at)
-      ) ?? sql`0`
+      requireSql(
+        and(
+          eq(tags.id, existing.id),
+          eq(tags.name, existing.name),
+          eq(tags.is_deleted, false),
+          eq(tags.client_updated, at)
+        )
+      )
     ),
   ]);
   return written;
@@ -206,11 +209,13 @@ async function insertTag(create: TagCreate): Promise<Tag> {
             insert,
             reserve(
               create,
-              and(
-                eq(tags.user_id, user.id),
-                eq(tags.version, version),
-                eq(tags.name, name)
-              ) ?? sql`0`
+              requireSql(
+                and(
+                  eq(tags.user_id, user.id),
+                  eq(tags.version, version),
+                  eq(tags.name, name)
+                )
+              )
             ),
           ])
         )[0];

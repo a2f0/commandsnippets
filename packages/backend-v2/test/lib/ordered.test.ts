@@ -3,7 +3,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {now} from '../../src/lib/clock';
 import {OrderedModel, type OrderedRow} from '../../src/lib/ordered';
 import {tagOrdering} from '../../src/resources/orderings';
-import {db, refreshTag, setUpBase, tagFactory, tagsOf} from '../helpers';
+import {db, refreshTag, setUpBase, tagFactory} from '../helpers';
 import {apiErrorOf} from '../support/errors';
 
 const row = (tag: {
@@ -40,33 +40,6 @@ describe('OrderedModel', () => {
     await model().above(row(a), row(b), now());
     expect(await refreshTag(a.id)).toEqual(a);
     expect(await refreshTag(b.id)).toEqual(b);
-  });
-
-  it('below moves a row directly after the reference, both directions', async () => {
-    const {user1} = await setUpBase();
-    const a = await tagFactory({user: user1, name: 'a', order: 10});
-    const b = await tagFactory({user: user1, name: 'b', order: 11});
-    const c = await tagFactory({user: user1, name: 'c', order: 12});
-    const names = async () =>
-      (await tagsOf(user1))
-        .filter(tag => tag.order >= 10)
-        .sort((x, y) => x.order - y.order)
-        .map(tag => tag.name);
-
-    // Down: a below b.
-    await model().below(row(a), row(b), now());
-    expect(await names()).toEqual(['b', 'a', 'c']);
-
-    // Up: c below b (c is currently below a).
-    const fresh = async (id: number) => row((await refreshTag(id)) as never);
-    await model().below(await fresh(c.id), await fresh(b.id), now());
-    expect(await names()).toEqual(['b', 'c', 'a']);
-
-    // Already directly below the reference: a no-op.
-    const d = await tagFactory({user: user1, name: 'd', order: 30});
-    const e = await tagFactory({user: user1, name: 'e', order: 31});
-    await model().below(row(e), row(d), now());
-    expect((await refreshTag(e.id))?.order).toBe(31);
   });
 
   it('to() refuses to move a row whose rank changed since it was read', async () => {

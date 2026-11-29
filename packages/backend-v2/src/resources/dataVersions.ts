@@ -18,7 +18,6 @@ import {
   DATA_VERSION,
   DATA_VERSION_HEADER,
   type DataVersionAttributes,
-  JSON_API_MEDIA_TYPE,
 } from '@commandsnippets/api-shared';
 import {and, desc, eq, getTableColumns, sql} from 'drizzle-orm';
 import {type Context, Hono} from 'hono';
@@ -120,7 +119,7 @@ async function findVersion(
 }
 
 /** `version`, if `userId` has it: `findVersion` without its counts. */
-export async function findVersionNumber(
+async function findVersionNumber(
   db: Db,
   userId: number,
   version: number
@@ -133,18 +132,23 @@ export async function findVersionNumber(
   return row?.version;
 }
 
+/** Parse a data version number from a route or query parameter, else 404. */
+export function parseVersionNumber(param: string | undefined): number {
+  if (param === undefined || !VERSION_NUMBER.test(param)) {
+    throw notFound(`No ${DATA_VERSION} matches the given query.`);
+  }
+  return Number(param);
+}
+
 /**
- * The version `param` names (a route's `:version`, a backup's `?version=`),
- * as `find` finds it among the user's versions, else a 404.
+ * The version `param` names (a route's `:version`), as `find` finds it among
+ * the user's versions, else a 404.
  */
-export async function versionNumber<T>(
+async function versionNumber<T>(
   param: string | undefined,
   find: (version: number) => Promise<T | undefined>
 ): Promise<T> {
-  const found =
-    param !== undefined && VERSION_NUMBER.test(param)
-      ? await find(Number(param))
-      : undefined;
+  const found = await find(parseVersionNumber(param));
   if (found === undefined) {
     throw notFound(`No ${DATA_VERSION} matches the given query.`);
   }
@@ -171,11 +175,8 @@ dataVersionRoutes.get('/', async c => {
       .limit(1),
   ]);
   const active = current?.active ?? 1;
-  const body = {data: rows.map(row => versionResource(row, active))};
-  return c.body(JSON.stringify(body), 200, {
-    'Content-Type': JSON_API_MEDIA_TYPE,
-    'Cache-Control': 'no-store',
-  });
+  c.header('Cache-Control', 'no-store');
+  return jsonApi(c, {data: rows.map(row => versionResource(row, active))});
 });
 
 /**
