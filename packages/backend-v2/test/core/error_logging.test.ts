@@ -1,40 +1,14 @@
-import {env} from 'cloudflare:workers';
 import {describe, expect, it, vi} from 'vitest';
 import {describeError} from '../../src/lib/errors';
-import {ApiClient} from '../helpers';
+import {ApiClient, interceptD1} from '../helpers';
 
 /** Bindings whose D1 fails every statement that touches `table`. */
 function failingTable(table: string): Cloudflare.Env {
-  const failing = (statement: D1PreparedStatement): D1PreparedStatement =>
-    new Proxy(statement, {
-      get(target, property) {
-        if (property === 'bind') {
-          return (...args: unknown[]) => failing(target.bind(...args));
-        }
-        if (['run', 'all', 'raw', 'first'].includes(String(property))) {
-          return async () => {
-            throw new Error('D1_ERROR: simulated outage');
-          };
-        }
-        const value = Reflect.get(target, property);
-        return typeof value === 'function' ? value.bind(target) : value;
-      },
-    });
-  const database = new Proxy(env.DB, {
-    get(target, property) {
-      if (property === 'prepare') {
-        return (query: string) =>
-          query.includes(`"${table}"`)
-            ? failing(target.prepare(query))
-            : target.prepare(query);
-      }
-      const value = Reflect.get(target, property);
-      return typeof value === 'function' ? value.bind(target) : value;
-    },
-  });
-  return new Proxy(env, {
-    get: (target, property) =>
-      property === 'DB' ? database : Reflect.get(target, property),
+  return interceptD1(async (queries, run) => {
+    if (queries.some(query => query.includes(`"${table}"`))) {
+      throw new Error('D1_ERROR: simulated outage');
+    }
+    return run();
   });
 }
 

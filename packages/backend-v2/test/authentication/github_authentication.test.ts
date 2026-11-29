@@ -6,12 +6,12 @@ import {
   db,
   json,
   setUpBase,
-  tokenFor,
   userByUsername,
   userFactory,
 } from '../helpers';
 import {
-  expectAuthCookies,
+  expectExistingUserLogin,
+  expectNewUserLogin,
   GITHUB_EMAILS_URL,
   GITHUB_TOKEN_URL,
   GITHUB_USER_URL,
@@ -40,13 +40,7 @@ describe('TestGithubAuthentication', () => {
       githubPayload()
     );
 
-    const user = await userByUsername('login');
-    expect(user?.last_login).not.toBeNull();
-    expect(user?.last_login).toBe(user?.date_joined);
-    expect(user?.login_count).toBe(1);
-    const existingToken = await tokenFor(user?.id as number);
-    expect(response.status).toBe(200);
-    expectAuthCookies(client, existingToken);
+    await expectNewUserLogin(client, response, 'login');
   });
 
   it('test_successful_github_login_for_existing_user', async () => {
@@ -54,7 +48,6 @@ describe('TestGithubAuthentication', () => {
       username: 'login',
       email: 'user@example.com',
     });
-    const oldLoginTime = existingUser.last_login;
     expect(existingUser.login_count).toBe(1);
 
     mockFetch(githubRoutes('login', 'user@example.com'));
@@ -68,14 +61,7 @@ describe('TestGithubAuthentication', () => {
       githubPayload()
     );
 
-    const userAfter = await userByUsername('login');
-    expect(userAfter?.id).toBe(existingUser.id);
-    expect(userAfter?.last_login).not.toBe(oldLoginTime);
-    expect(userAfter?.login_count).toBe(2);
-
-    const existingToken = await tokenFor(existingUser.id);
-    expect(response.status).toBe(200);
-    expectAuthCookies(client, existingToken);
+    await expectExistingUserLogin(client, response, existingUser);
   });
 });
 

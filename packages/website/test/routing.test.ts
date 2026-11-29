@@ -1,9 +1,14 @@
 import {afterAll, beforeAll, describe, expect, test} from 'bun:test';
 import {type ChildProcess, spawn} from 'node:child_process';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {rmSync} from 'node:fs';
 import {request} from 'node:http';
-import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {
+  buildSite,
+  freePort,
+  stopProcessGroup,
+  waitUntilReady,
+} from './support/process';
 
 // The real routing (static assets first, then the Worker), through
 // `wrangler dev` on each environment's build. Browsers send `Sec-Fetch-Mode:
@@ -45,17 +50,8 @@ describe.each([
     });
 
   beforeAll(async () => {
-    outDir = mkdtempSync(join(tmpdir(), `website-routing-${mode}-`));
-    const build = Bun.spawnSync(
-      ['bunx', 'astro', 'build', '--mode', mode, '--outDir', outDir],
-      {cwd: root, stdout: 'pipe', stderr: 'pipe'}
-    );
-    if (build.exitCode !== 0) {
-      throw new Error(build.stderr.toString());
-    }
-    const probe = Bun.serve({port: 0, fetch: () => new Response()});
-    port = probe.port ?? 0;
-    probe.stop(true);
+    outDir = buildSite(root, mode, 'website-routing');
+    port = freePort();
     // Its own process group, so the workerd children stop with it.
     server = spawn(
       wrangler,
@@ -75,32 +71,18 @@ describe.each([
       ],
       {cwd: root, detached: true, stdio: 'ignore'}
     );
-    const deadline = Date.now() + 60_000;
-    for (;;) {
-      try {
+    await waitUntilReady(
+      async () => {
         await get('/', false);
-        break;
-      } catch (error) {
-        if (Date.now() > deadline) {
-          throw error;
-        }
-        await Bun.sleep(250);
-      }
-    }
+        return true;
+      },
+      60_000,
+      'wrangler dev did not start'
+    );
   }, 120_000);
 
   afterAll(async () => {
-    const pid = server?.pid;
-    if (server !== undefined && pid !== undefined) {
-      const exited = new Promise(resolve => {
-        server?.once('exit', resolve);
-      });
-      process.kill(-pid, 'SIGTERM');
-      const timeout = Bun.sleep(5_000).then(() => 'timeout');
-      if ((await Promise.race([exited, timeout])) === 'timeout') {
-        process.kill(-pid, 'SIGKILL');
-      }
-    }
+    await stopProcessGroup(server);
     rmSync(outDir, {recursive: true, force: true});
   });
 

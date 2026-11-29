@@ -1,4 +1,5 @@
 import {beforeEach, describe, expect, it} from 'vitest';
+import type {User} from '../../src/db/schema';
 import {
   type Base,
   isoformat,
@@ -191,11 +192,9 @@ describe('TestTagsApi', () => {
     expect(tag2After?.order).toBeLessThan(tag1After?.order as number);
   });
 
-  it('test_reorder_fails_if_not_bottom_owner', async () => {
-    const tag1 = await tagFactory({user: base.user2, order: 1});
-    const tag1Timestamp = tag1.date_updated;
-    const tag2 = await tagFactory({user: base.user1, order: 2});
-    const tag2Timestamp = tag2.date_updated;
+  async function expectReorderForbidden(firstOwner: User, secondOwner: User) {
+    const tag1 = await tagFactory({user: firstOwner, order: 1});
+    const tag2 = await tagFactory({user: secondOwner, order: 2});
 
     expect(tag1.order).toBeLessThan(tag2.order);
     const response = await base.user1Client.post(
@@ -205,28 +204,17 @@ describe('TestTagsApi', () => {
     expect(response.status).toBe(403);
     const tag1After = await refreshTag(tag1.id);
     const tag2After = await refreshTag(tag2.id);
-    expect(tag1After?.date_updated).toBe(tag1Timestamp);
-    expect(tag2After?.date_updated).toBe(tag2Timestamp);
+    expect(tag1After?.date_updated).toBe(tag1.date_updated);
+    expect(tag2After?.date_updated).toBe(tag2.date_updated);
     expect(tag1After?.order).toBeLessThan(tag2After?.order as number);
+  }
+
+  it('test_reorder_fails_if_not_bottom_owner', async () => {
+    await expectReorderForbidden(base.user2, base.user1);
   });
 
   it('test_reorder_fails_if_not_tio_owner', async () => {
-    const tag1 = await tagFactory({user: base.user1, order: 1});
-    const tag1Timestamp = tag1.date_updated;
-    const tag2 = await tagFactory({user: base.user2, order: 2});
-    const tag2Timestamp = tag2.date_updated;
-
-    expect(tag1.order).toBeLessThan(tag2.order);
-    const response = await base.user1Client.post(
-      '/api/v1/tags/reorder',
-      reorderDocument('Tag', tag2.id, tag1.id)
-    );
-    expect(response.status).toBe(403);
-    const tag1After = await refreshTag(tag1.id);
-    const tag2After = await refreshTag(tag2.id);
-    expect(tag1After?.date_updated).toBe(tag1Timestamp);
-    expect(tag2After?.date_updated).toBe(tag2Timestamp);
-    expect(tag1After?.order).toBeLessThan(tag2After?.order as number);
+    await expectReorderForbidden(base.user1, base.user2);
   });
 
   it('test_bad_filter', async () => {

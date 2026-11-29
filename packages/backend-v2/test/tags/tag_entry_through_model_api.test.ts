@@ -1,6 +1,7 @@
 import {env} from 'cloudflare:workers';
 import * as orm from 'drizzle-orm';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
+import type {User} from '../../src/db/schema';
 import {tagEntryOrdering} from '../../src/resources/orderings';
 import {
   type Base,
@@ -11,10 +12,20 @@ import {
   reorderDocument,
   setUpBase,
   tagFactory,
+  taggedEntryFactory,
   taggingDocument,
   tagTextEntryFactory,
   textEntryFactory,
 } from '../helpers';
+
+async function expectUnauthenticated(response: Response): Promise<void> {
+  const body = await json(response);
+  expect(response.status).toBe(403);
+  expect(body.errors).toHaveLength(1);
+  expect(body.errors[0].detail).toBe(
+    'Authentication credentials were not provided.'
+  );
+}
 
 // Django origin: backend/tearleads/tags/tests/test_tag_entry_through_model_api.py
 describe('TestTagsEntriesApi', () => {
@@ -24,14 +35,34 @@ describe('TestTagsEntriesApi', () => {
     base = await setUpBase();
   });
 
-  it('test_retrieve_fails', async () => {
-    const tag = await tagFactory({user: base.user1});
-    const textEntry = await textEntryFactory({user: base.user1});
-    const tagTextEntry = await tagTextEntryFactory({
-      tag,
-      text_entry: textEntry,
-      user: base.user1,
+  async function expectReorderForbidden(firstOwner: User, secondOwner: User) {
+    // v2: each user's junction is in their own tag (one can never join
+    // another user's tag and entry).
+    const {junction: tagEntry1} = await taggedEntryFactory(firstOwner, {
+      order: 1,
     });
+    const {junction: tagEntry2} = await taggedEntryFactory(secondOwner, {
+      order: 2,
+    });
+
+    expect(tagEntry1.order).toBeLessThan(tagEntry2.order);
+
+    const response = await base.user1Client.post(
+      '/api/v1/tags_entries/reorder',
+      reorderDocument('TagTextEntryThroughModel', tagEntry2.id, tagEntry1.id)
+    );
+    expect(response.status).toBe(403);
+
+    // Verify timestamps and order were NOT changed.
+    const after1 = await refreshJunction(tagEntry1.id);
+    const after2 = await refreshJunction(tagEntry2.id);
+    expect(after1?.date_updated).toBe(tagEntry1.date_updated);
+    expect(after2?.date_updated).toBe(tagEntry2.date_updated);
+    expect(after1?.order).toBeLessThan(after2?.order as number);
+  }
+
+  it('test_retrieve_fails', async () => {
+    const {junction: tagTextEntry} = await taggedEntryFactory(base.user1);
     const response = await base.user1Client.get(
       `/api/v1/tags_entries/${tagTextEntry.id}`
     );
@@ -54,28 +85,14 @@ describe('TestTagsEntriesApi', () => {
   });
 
   it('test_create_requires_authentication', async () => {
-    const response = await base.unauthenticatedClient.post(
-      '/api/v1/tags_entries',
-      {}
-    );
-    const body = await json(response);
-    expect(response.status).toBe(403);
-    expect(body.errors).toHaveLength(1);
-    expect(body.errors[0].detail).toBe(
-      'Authentication credentials were not provided.'
+    await expectUnauthenticated(
+      await base.unauthenticatedClient.post('/api/v1/tags_entries', {})
     );
   });
 
   it('test_reorder_requires_authentication', async () => {
-    const response = await base.unauthenticatedClient.post(
-      '/api/v1/tags_entries/reorder',
-      {}
-    );
-    const body = await json(response);
-    expect(response.status).toBe(403);
-    expect(body.errors).toHaveLength(1);
-    expect(body.errors[0].detail).toBe(
-      'Authentication credentials were not provided.'
+    await expectUnauthenticated(
+      await base.unauthenticatedClient.post('/api/v1/tags_entries/reorder', {})
     );
   });
 
@@ -183,109 +200,25 @@ describe('TestTagsEntriesApi', () => {
   });
 
   it('test_reorder_fails_if_not_top_owner', async () => {
-    const entry1 = await textEntryFactory({user: base.user2});
-    const entry2 = await textEntryFactory({user: base.user1});
-    const tag1 = await tagFactory({user: base.user1});
-    // v2: the other user's junction is in their own tag (one can never join
-    // another user's tag and entry).
-    const tag2 = await tagFactory({user: base.user2});
-    const tagEntry1 = await tagTextEntryFactory({
-      text_entry: entry1,
-      tag: tag2,
-      user: base.user2,
-      order: 1,
-    });
-    const tagEntry1Timestamp = tagEntry1.date_updated;
-    const tagEntry2 = await tagTextEntryFactory({
-      text_entry: entry2,
-      tag: tag1,
-      user: base.user1,
-      order: 2,
-    });
-    const tagEntry2Timestamp = tagEntry2.date_updated;
-
-    expect(tagEntry1.order).toBeLessThan(tagEntry2.order);
-
-    const response = await base.user1Client.post(
-      '/api/v1/tags_entries/reorder',
-      reorderDocument('TagTextEntryThroughModel', tagEntry2.id, tagEntry1.id)
-    );
-    expect(response.status).toBe(403);
-
-    // Verify timestamps were NOT updated
-    const after1 = await refreshJunction(tagEntry1.id);
-    const after2 = await refreshJunction(tagEntry2.id);
-    expect(after1?.date_updated).toBe(tagEntry1Timestamp);
-    expect(after2?.date_updated).toBe(tagEntry2Timestamp);
-
-    // Verify order was NOT changed
-    expect(after1?.order).toBeLessThan(after2?.order as number);
+    await expectReorderForbidden(base.user2, base.user1);
   });
 
   it('test_reorder_fails_if_not_bottom_owner', async () => {
-    const entry1 = await textEntryFactory({user: base.user1});
-    const entry2 = await textEntryFactory({user: base.user2});
-    const tag1 = await tagFactory({user: base.user1});
-    // v2: the other user's junction is in their own tag.
-    const tag2 = await tagFactory({user: base.user2});
-    const tagEntry1 = await tagTextEntryFactory({
-      text_entry: entry1,
-      tag: tag1,
-      user: base.user1,
-      order: 1,
-    });
-    const tagEntry1Timestamp = tagEntry1.date_updated;
-    const tagEntry2 = await tagTextEntryFactory({
-      text_entry: entry2,
-      tag: tag2,
-      user: base.user2,
-      order: 2,
-    });
-    const tagEntry2Timestamp = tagEntry2.date_updated;
-
-    expect(tagEntry1.order).toBeLessThan(tagEntry2.order);
-
-    const response = await base.user1Client.post(
-      '/api/v1/tags_entries/reorder',
-      reorderDocument('TagTextEntryThroughModel', tagEntry2.id, tagEntry1.id)
-    );
-    expect(response.status).toBe(403);
-
-    const after1 = await refreshJunction(tagEntry1.id);
-    const after2 = await refreshJunction(tagEntry2.id);
-    expect(after1?.date_updated).toBe(tagEntry1Timestamp);
-    expect(after2?.date_updated).toBe(tagEntry2Timestamp);
-    expect(after1?.order).toBeLessThan(after2?.order as number);
+    await expectReorderForbidden(base.user1, base.user2);
   });
 
   it('test_delete_requires_authentication', async () => {
-    const tag = await tagFactory({user: base.user1});
-    const textEntry = await textEntryFactory({user: base.user1});
-    const tagTextEntry = await tagTextEntryFactory({
-      tag,
-      text_entry: textEntry,
-      user: base.user1,
-    });
-    const response = await base.unauthenticatedClient.delete(
-      `/api/v1/tags_entries/${tagTextEntry.id}`
-    );
-    const body = await json(response);
-    expect(response.status).toBe(403);
-    expect(body.errors).toHaveLength(1);
-    expect(body.errors[0].detail).toBe(
-      'Authentication credentials were not provided.'
+    const {junction: tagTextEntry} = await taggedEntryFactory(base.user1);
+    await expectUnauthenticated(
+      await base.unauthenticatedClient.delete(
+        `/api/v1/tags_entries/${tagTextEntry.id}`
+      )
     );
     expect(await refreshJunction(tagTextEntry.id)).toBeDefined();
   });
 
   it('test_delete_succeeds_when_user_owns_relationship', async () => {
-    const tag = await tagFactory({user: base.user1});
-    const textEntry = await textEntryFactory({user: base.user1});
-    const tagTextEntry = await tagTextEntryFactory({
-      tag,
-      text_entry: textEntry,
-      user: base.user1,
-    });
+    const {junction: tagTextEntry} = await taggedEntryFactory(base.user1);
 
     // Verify the relationship exists
     expect(await refreshJunction(tagTextEntry.id)).toBeDefined();
@@ -303,13 +236,7 @@ describe('TestTagsEntriesApi', () => {
 
   it('test_delete_fails_when_user_doesnt_own_relationship', async () => {
     // Create a relationship owned by user2
-    const tag = await tagFactory({user: base.user2});
-    const textEntry = await textEntryFactory({user: base.user2});
-    const tagTextEntry = await tagTextEntryFactory({
-      tag,
-      text_entry: textEntry,
-      user: base.user2,
-    });
+    const {junction: tagTextEntry} = await taggedEntryFactory(base.user2);
 
     expect(await refreshJunction(tagTextEntry.id)).toBeDefined();
 
@@ -333,13 +260,7 @@ describe('TestTagsEntriesApi v2', () => {
   });
 
   it('returns 405 for GET, PATCH and PUT', async () => {
-    const tag = await tagFactory({user: base.user1});
-    const textEntry = await textEntryFactory({user: base.user1});
-    const junction = await tagTextEntryFactory({
-      tag,
-      text_entry: textEntry,
-      user: base.user1,
-    });
+    const {junction} = await taggedEntryFactory(base.user1);
     const path = `/api/v1/tags_entries/${junction.id}`;
     for (const response of [
       await base.user1Client.patch(path, {}),

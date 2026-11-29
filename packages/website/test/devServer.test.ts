@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import {join, sep} from 'node:path';
+import {freePort, stopProcessGroup, waitUntilReady} from './support/process';
 
 // `astro dev` serves files only from this package, the workspace's package
 // store and the brand sources (astro.config.ts): never the rest of the
@@ -57,9 +58,7 @@ describe('the dev server', () => {
     mkdirSync(join(scratch, '.secrets'));
     writeFileSync(join(scratch, '.secrets', 'prod'), 'SECRET=1\n');
     symlinkSync(join(repo, 'packages', 'backend-v2'), join(scratch, 'backend'));
-    const probe = Bun.serve({port: 0, fetch: () => new Response()});
-    port = probe.port ?? 0;
-    probe.stop(true);
+    port = freePort();
     // In the foreground, in its own process group so its children stop with
     // it: --ignore-lock also stops Astro from moving to the background when
     // it detects a coding agent, and from writing its lock file.
@@ -68,36 +67,15 @@ describe('the dev server', () => {
       ['dev', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)],
       {cwd: root, detached: true, stdio: 'ignore'}
     );
-    const deadline = Date.now() + 60_000;
-    for (;;) {
-      try {
-        if ((await status('/')) === 200) {
-          break;
-        }
-      } catch (error) {
-        if (Date.now() > deadline) {
-          throw error;
-        }
-      }
-      if (Date.now() > deadline) {
-        throw new Error('astro dev did not start');
-      }
-      await Bun.sleep(250);
-    }
+    await waitUntilReady(
+      async () => (await status('/')) === 200,
+      60_000,
+      'astro dev did not start'
+    );
   }, 120_000);
 
   afterAll(async () => {
-    const pid = server?.pid;
-    if (server !== undefined && pid !== undefined) {
-      const exited = new Promise(resolve => {
-        server?.once('exit', resolve);
-      });
-      process.kill(-pid, 'SIGTERM');
-      const timeout = Bun.sleep(5_000).then(() => 'timeout');
-      if ((await Promise.race([exited, timeout])) === 'timeout') {
-        process.kill(-pid, 'SIGKILL');
-      }
-    }
+    await stopProcessGroup(server);
     if (scratch) {
       rmSync(scratch, {recursive: true, force: true});
     }

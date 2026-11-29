@@ -1,6 +1,6 @@
 {
   "name": "commandsnippets-backend-v2",
-  "version": "0.2.48",
+  "version": "0.2.49",
   "license": "UNLICENSED",
   "private": true,
   "packageManager": "bun@1.4.4",

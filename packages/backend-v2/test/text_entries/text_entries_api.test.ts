@@ -1,5 +1,6 @@
 import {sql} from 'drizzle-orm';
 import {beforeEach, describe, expect, it} from 'vitest';
+import type {User} from '../../src/db/schema';
 import {
   type Base,
   db,
@@ -25,6 +26,28 @@ const strDatetime = (stored: string) => isoformat(stored).replace('T', ' ');
 const entryPayload = (attributes: Record<string, unknown>, id?: string) => ({
   data: {type: 'TextEntry', ...(id === undefined ? {} : {id}), attributes},
 });
+
+const expectError = async (
+  response: Response,
+  status: number,
+  detail: string
+) => {
+  const jsonResponse = await json(response);
+  expect(response.status).toBe(status);
+  expect(jsonResponse.errors.length).toBe(1);
+  expect(jsonResponse.errors[0].detail).toBe(detail);
+  return jsonResponse;
+};
+
+function expectIncludedUser(jsonResponse: Json, user: User): void {
+  const included = jsonResponse.included;
+  expect(included.length).toBe(1);
+  const userData = included[0];
+  expect(userData.type).toBe('User');
+  expect(Object.keys(userData.attributes).length).toBe(4); // v2: data_version
+  expect(userData.attributes.username).toBe(user.username);
+  expect(userData.attributes.date_updated).toBe(isoformat(user.date_updated));
+}
 
 // Django origin: backend/tearleads/text_entries/tests/test_text_entries_api.py
 describe('TestTextEntriesApi', () => {
@@ -155,13 +178,11 @@ describe('TestTextEntriesApi', () => {
 
   it('test_bad_filter', async () => {
     // invalid filter
-    const response = await base.user1Client.get(
-      '/api/v1/entries?filter[bad]=1'
+    await expectError(
+      await base.user1Client.get('/api/v1/entries?filter[bad]=1'),
+      400,
+      'invalid filter[bad]'
     );
-    const jsonResponse = await json(response);
-    expect(response.status).toBe(400);
-    expect(jsonResponse.errors.length).toBe(1);
-    expect(jsonResponse.errors[0].detail).toBe('invalid filter[bad]');
   });
 
   it('test_filter_by_id', async () => {
@@ -277,10 +298,9 @@ describe('TestTextEntriesApi', () => {
     let response = await user1Client.get(
       '/api/v1/entries?sort=invalid_sort_key'
     );
-    let jsonResponse = await json(response);
-    expect(response.status).toBe(400);
-    expect(jsonResponse.errors.length).toBe(1);
-    expect(jsonResponse.errors[0].detail).toBe(
+    let jsonResponse = await expectError(
+      response,
+      400,
       'invalid sort parameter: invalid_sort_key'
     );
 
@@ -323,15 +343,7 @@ describe('TestTextEntriesApi', () => {
     );
 
     // Test included user data
-    const included = jsonResponse.included;
-    expect(included.length).toBe(1);
-    const userData = included[0];
-    expect(userData.type).toBe('User');
-    expect(Object.keys(userData.attributes).length).toBe(4); // v2: data_version
-    expect(userData.attributes.username).toBe(user1.username);
-    expect(userData.attributes.date_updated).toBe(
-      isoformat(user1.date_updated)
-    );
+    expectIncludedUser(jsonResponse, user1);
   });
 
   it('test_body_too_large', async () => {
@@ -340,11 +352,9 @@ describe('TestTextEntriesApi', () => {
       subject: 'subject',
       body: 'x'.repeat(maxLength + 1),
     });
-    const response = await base.user1Client.post('/api/v1/entries', payload);
-    const jsonResponse = await json(response);
-    expect(response.status).toBe(400);
-    expect(jsonResponse.errors.length).toBe(1);
-    expect(jsonResponse.errors[0].detail).toBe(
+    await expectError(
+      await base.user1Client.post('/api/v1/entries', payload),
+      400,
       `Ensure this field has no more than ${maxLength} characters.`
     );
   });
@@ -355,25 +365,18 @@ describe('TestTextEntriesApi', () => {
       subject: 'x'.repeat(maxLength + 1),
       body: 'body',
     });
-    const response = await base.user1Client.post('/api/v1/entries', payload);
-    const jsonResponse = await json(response);
-    expect(response.status).toBe(400);
-    expect(jsonResponse.errors.length).toBe(1);
-    expect(jsonResponse.errors[0].detail).toBe(
+    await expectError(
+      await base.user1Client.post('/api/v1/entries', payload),
+      400,
       `Ensure this field has no more than ${maxLength} characters.`
     );
   });
 
   it('test_create_entry_fails_for_unauthenticated_user', async () => {
     const payload = entryPayload({subject: 'subject', body: 'body'});
-    const response = await base.unauthenticatedClient.post(
-      '/api/v1/entries',
-      payload
-    );
-    const jsonResponse = await json(response);
-    expect(response.status).toBe(403);
-    expect(jsonResponse.errors.length).toBe(1);
-    expect(jsonResponse.errors[0].detail).toBe(
+    await expectError(
+      await base.unauthenticatedClient.post('/api/v1/entries', payload),
+      403,
       'Authentication credentials were not provided.'
     );
   });
@@ -401,15 +404,7 @@ describe('TestTextEntriesApi', () => {
     );
 
     // Test included user data
-    const included = jsonResponse.included;
-    expect(included.length).toBe(1);
-    const userData = included[0];
-    expect(userData.type).toBe('User');
-    expect(Object.keys(userData.attributes).length).toBe(4); // v2: data_version
-    expect(userData.attributes.username).toBe(user1.username);
-    expect(userData.attributes.date_updated).toBe(
-      isoformat(user1.date_updated)
-    );
+    expectIncludedUser(jsonResponse, user1);
   });
 
   it('test_delete_works_when_self_owns_object', async () => {
@@ -425,15 +420,7 @@ describe('TestTextEntriesApi', () => {
     expect(jsonResponse.data.attributes.is_deleted).toBe(true);
 
     // Test included user data
-    const included = jsonResponse.included;
-    expect(included.length).toBe(1);
-    const userData = included[0];
-    expect(userData.type).toBe('User');
-    expect(Object.keys(userData.attributes).length).toBe(4); // v2: data_version
-    expect(userData.attributes.username).toBe(user1.username);
-    expect(userData.attributes.date_updated).toBe(
-      isoformat(user1.date_updated)
-    );
+    expectIncludedUser(jsonResponse, user1);
   });
 
   it('test_delete_fails_when_object_owned_by_other', async () => {
@@ -498,18 +485,6 @@ describe('TextEntriesApi v2', () => {
   beforeEach(async () => {
     base = await setUpBase();
   });
-
-  const expectError = async (
-    response: Response,
-    status: number,
-    detail: string
-  ) => {
-    const jsonResponse = await json(response);
-    expect(response.status).toBe(status);
-    expect(jsonResponse.errors.length).toBe(1);
-    expect(jsonResponse.errors[0].detail).toBe(detail);
-    return jsonResponse;
-  };
 
   it('rejects anonymous list and retrieve', async () => {
     const [entry] = await entriesOf(base.user1);

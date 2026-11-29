@@ -2,7 +2,6 @@
  * How requests read D1: what they batch into one round trip, and what they
  * leave unread. The documents themselves are the other suites' to check.
  */
-import {env} from 'cloudflare:workers';
 import {and, eq} from 'drizzle-orm';
 import {beforeEach, describe, expect, it} from 'vitest';
 import {
@@ -25,7 +24,7 @@ import {
   taggingDocument,
   tokenFor,
 } from '../helpers';
-import {raceBeforeStatement} from '../support/races';
+import {interceptD1, raceBeforeStatement} from '../support/races';
 
 /** One call to D1: its statements (several for a batch), as SQL. */
 interface Call {
@@ -38,7 +37,7 @@ interface Call {
 function recorded(): {bindings: Cloudflare.Env; calls: Call[]} {
   const calls: Call[] = [];
   let inFlight = 0;
-  const record = async <T>(queries: string[], run: () => Promise<T>) => {
+  const bindings = interceptD1(async (queries, run) => {
     calls.push({queries, overlapped: inFlight > 0});
     inFlight += 1;
     try {
@@ -46,61 +45,8 @@ function recorded(): {bindings: Cloudflare.Env; calls: Call[]} {
     } finally {
       inFlight -= 1;
     }
-  };
-  // D1's batch() needs the native statements back.
-  const natives = new WeakMap<
-    object,
-    {statement: D1PreparedStatement; query: string}
-  >();
-  const wrap = (
-    statement: D1PreparedStatement,
-    query: string
-  ): D1PreparedStatement => {
-    const proxy = new Proxy(statement, {
-      get(target, property) {
-        const value = Reflect.get(target, property);
-        if (property === 'bind') {
-          return (...args: unknown[]) => wrap(target.bind(...args), query);
-        }
-        if (['run', 'all', 'raw', 'first'].includes(String(property))) {
-          return (...args: unknown[]) =>
-            record([query], async () =>
-              (value as (...a: unknown[]) => unknown).apply(target, args)
-            );
-        }
-        return typeof value === 'function' ? value.bind(target) : value;
-      },
-    });
-    natives.set(proxy, {statement, query});
-    return proxy;
-  };
-  const database = new Proxy(env.DB, {
-    get(target, property) {
-      if (property === 'prepare') {
-        return (query: string) => wrap(target.prepare(query), query);
-      }
-      if (property === 'batch') {
-        return (statements: D1PreparedStatement[]) => {
-          const unwrapped = statements.map(
-            statement => natives.get(statement) ?? {statement, query: ''}
-          );
-          return record(
-            unwrapped.map(({query}) => query),
-            () => target.batch(unwrapped.map(({statement}) => statement))
-          );
-        };
-      }
-      const value = Reflect.get(target, property);
-      return typeof value === 'function' ? value.bind(target) : value;
-    },
   });
-  return {
-    bindings: new Proxy(env, {
-      get: (target, property) =>
-        property === 'DB' ? database : Reflect.get(target, property),
-    }),
-    calls,
-  };
+  return {bindings, calls};
 }
 
 const queries = (calls: Call[]) => calls.flatMap(call => call.queries);

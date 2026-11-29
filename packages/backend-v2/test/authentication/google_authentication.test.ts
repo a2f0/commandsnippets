@@ -3,36 +3,19 @@ import {
   ApiClient,
   json,
   setUpBase,
-  tokenFor,
   userByUsername,
   userFactory,
 } from '../helpers';
 import {
-  expectAuthCookies,
-  GOOGLE_TOKEN_URL,
-  GOOGLE_USERINFO_URL,
+  expectExistingUserLogin,
+  expectNewUserLogin,
+  googlePayload,
+  googleRoutes,
   type MockRoute,
   mockFetch,
 } from '../support/auth';
 
-const payload = {
-  data: {type: 'GoogleLogin', attributes: {code: 'valid_code'}},
-};
-
-function googleRoutes(userinfo: object) {
-  return mockFetch([
-    {
-      method: 'POST',
-      url: GOOGLE_TOKEN_URL,
-      body: {
-        access_token: 'test_access_token',
-        token_type: 'Bearer',
-        expires_in: 3600,
-      },
-    },
-    {method: 'GET', url: GOOGLE_USERINFO_URL, body: userinfo},
-  ]);
-}
+const payload = googlePayload('valid_code');
 
 // Django origin: backend/tearleads/authentication/tests/test_google_authentication.py
 describe('TestGoogleAuthentication', () => {
@@ -41,23 +24,16 @@ describe('TestGoogleAuthentication', () => {
   });
 
   it('test_successful_google_login_for_new_user', async () => {
-    const calls = googleRoutes({
-      email: 'user@example.com',
-      email_verified: true,
-    });
+    const calls = mockFetch(
+      googleRoutes('user@example.com', 'test_access_token')
+    );
     const client = new ApiClient();
 
     expect(await userByUsername('user')).toBeUndefined();
 
     const response = await client.post('/api/v1/google-login/', payload);
 
-    const user = await userByUsername('user');
-    expect(user?.last_login).not.toBeNull();
-    expect(user?.last_login).toBe(user?.date_joined);
-    expect(user?.login_count).toBe(1);
-    const existingToken = await tokenFor(user?.id as number);
-    expect(response.status).toBe(200);
-    expectAuthCookies(client, existingToken);
+    await expectNewUserLogin(client, response, 'user');
     // The userinfo call uses the access token from the code exchange.
     expect(calls[1]?.headers.get('Authorization')).toBe(
       'Bearer test_access_token'
@@ -69,10 +45,9 @@ describe('TestGoogleAuthentication', () => {
       username: 'user',
       email: 'user@example.com',
     });
-    const oldLoginTime = existingUser.last_login;
     expect(existingUser.login_count).toBe(1);
 
-    googleRoutes({email: 'user@example.com', email_verified: true});
+    mockFetch(googleRoutes('user@example.com', 'test_access_token'));
     const client = new ApiClient();
 
     const userBefore = await userByUsername('user');
@@ -80,21 +55,19 @@ describe('TestGoogleAuthentication', () => {
 
     const response = await client.post('/api/v1/google-login/', payload);
 
-    const userAfter = await userByUsername('user');
-    expect(userAfter?.id).toBe(existingUser.id);
-    expect(userAfter?.last_login).not.toBe(oldLoginTime);
-    expect(userAfter?.login_count).toBe(2);
-
-    const existingToken = await tokenFor(existingUser.id);
-    expect(response.status).toBe(200);
-    expectAuthCookies(client, existingToken);
+    await expectExistingUserLogin(client, response, existingUser);
   });
 });
 
 // v2: Google web login failure paths.
 describe('GoogleLoginFailures', () => {
+  const [tokenRoute, userinfoRoute] = googleRoutes('user@example.com') as [
+    MockRoute,
+    MockRoute,
+  ];
+
   it('returns 400 when Google returns no email', async () => {
-    googleRoutes({id: '12345'});
+    mockFetch([tokenRoute, {...userinfoRoute, body: {id: '12345'}}]);
     const response = await new ApiClient().post(
       '/api/v1/google-login/',
       payload
@@ -106,14 +79,7 @@ describe('GoogleLoginFailures', () => {
   });
 
   it('returns 401 when the code exchange fails', async () => {
-    mockFetch([
-      {
-        method: 'POST',
-        url: GOOGLE_TOKEN_URL,
-        status: 400,
-        body: {error: 'invalid_grant'},
-      },
-    ]);
+    mockFetch([{...tokenRoute, status: 400, body: {error: 'invalid_grant'}}]);
     const response = await new ApiClient().post(
       '/api/v1/google-login/',
       payload
@@ -123,10 +89,7 @@ describe('GoogleLoginFailures', () => {
   });
 
   it('returns 401 when userinfo fails', async () => {
-    mockFetch([
-      {method: 'POST', url: GOOGLE_TOKEN_URL, body: {access_token: 'token'}},
-      {method: 'GET', url: GOOGLE_USERINFO_URL, status: 401, body: {}},
-    ]);
+    mockFetch([tokenRoute, {...userinfoRoute, status: 401, body: {}}]);
     const response = await new ApiClient().post(
       '/api/v1/google-login/',
       payload
@@ -139,8 +102,7 @@ describe('GoogleLoginFailures', () => {
       'a token answer that is not JSON',
       [
         {
-          method: 'POST',
-          url: GOOGLE_TOKEN_URL,
+          ...tokenRoute,
           body: '<html>busy</html>',
           contentType: 'text/html',
         },
@@ -148,15 +110,14 @@ describe('GoogleLoginFailures', () => {
     ],
     [
       'a token answer without an access token',
-      [{method: 'POST', url: GOOGLE_TOKEN_URL, body: {token_type: 'Bearer'}}],
+      [{...tokenRoute, body: {token_type: 'Bearer'}}],
     ],
     [
       'userinfo that is not JSON',
       [
-        {method: 'POST', url: GOOGLE_TOKEN_URL, body: {access_token: 'token'}},
+        tokenRoute,
         {
-          method: 'GET',
-          url: GOOGLE_USERINFO_URL,
+          ...userinfoRoute,
           body: 'oops',
           contentType: 'text/plain',
         },
@@ -165,10 +126,9 @@ describe('GoogleLoginFailures', () => {
     [
       'userinfo whose email is not a string',
       [
-        {method: 'POST', url: GOOGLE_TOKEN_URL, body: {access_token: 'token'}},
+        tokenRoute,
         {
-          method: 'GET',
-          url: GOOGLE_USERINFO_URL,
+          ...userinfoRoute,
           body: {email: 42, email_verified: true},
         },
       ],
