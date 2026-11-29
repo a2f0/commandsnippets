@@ -517,6 +517,7 @@ The API's deploy (`scripts/deploy/deployApi.sh`) runs, in this directory:
 ```shell
 bunx wrangler d1 time-travel info DB --env "$env"   # prints the bookmark
 bunx wrangler d1 migrations apply DB --remote --env "$env"
+bunx wrangler d1 migrations list DB --remote --env "$env"  # stops unless none
 bun run deploy:$env   # wrangler deploy; it applies no migrations
 ```
 

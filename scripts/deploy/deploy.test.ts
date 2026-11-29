@@ -45,7 +45,7 @@ const BUN_STUB = bunStub(`  *'secret bulk'*) cat >"$TEST_DIR/stdin" ;;
       echo 'No migrations to apply!'
     fi
     ;;
-  'run deploy:'*) [ -z "\${TEST_ADVANCE:-}" ] || git -C "$TEST_ADVANCE" push -q origin HEAD:refs/heads/main ;;`);
+  *'run deploy:'*) [ -z "\${TEST_ADVANCE:-}" ] || git -C "$TEST_ADVANCE" push -q origin HEAD:refs/heads/main ;;`);
 
 /**
  * Logs each URL, failing for TEST_FAIL_URL. The API's healthcheck serves
@@ -161,17 +161,19 @@ const apiCalls = (env: Env) => [
   wrangler('backend-v2', env, 'd1 time-travel info DB'),
   wrangler('backend-v2', env, 'd1 migrations apply DB --remote'),
   wrangler('backend-v2', env, 'd1 migrations list DB --remote'),
-  `bun packages/backend-v2: run deploy:${env}`,
+  `bun packages/backend-v2: --no-env-file run deploy:${env}`,
   `curl ${HOSTS[env].api}/healthcheck`,
 ];
 const websiteCalls = (env: Env) => [
-  `bun packages/website: run deploy:${env}`,
+  `bun packages/website: --no-env-file run deploy:${env}`,
   `curl ${HOSTS[env].website}/`,
+  `curl ${HOSTS[env].website}/about/`,
+  `curl ${HOSTS[env].website}/contact/`,
   `curl ${HOSTS[env].website}/privacy/`,
   `curl ${HOSTS[env].website}/terms/`,
 ];
 const appCalls = (env: Env) => [
-  `bun packages/frontend: run deploy:${env}`,
+  `bun packages/frontend: --no-env-file run deploy:${env}`,
   `curl ${HOSTS[env].app}/`,
 ];
 
@@ -203,9 +205,9 @@ function dryRunCalls(env: string): string[] {
   return [
     wrangler('backend-v2', env, 'd1 migrations list DB --remote'),
     wrangler('backend-v2', env, 'deploy --dry-run'),
-    `bun packages/website: run build:${env}`,
+    `bun packages/website: --no-env-file run build:${env}`,
     wrangler('website', env, 'deploy --dry-run'),
-    `bun packages/frontend: run build:${env}`,
+    `bun packages/frontend: --no-env-file run build:${env}`,
     wrangler('frontend', env, 'deploy --dry-run'),
   ];
 }

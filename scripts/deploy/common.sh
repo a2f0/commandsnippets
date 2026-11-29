@@ -49,9 +49,10 @@ deploy_wrangler() {
   (cd "$repo_root/packages/$deploy_package" && bun x --no-install wrangler "$@")
 }
 
-# Run a package's script, such as `deploy:staging`.
+# Run a package's script, such as `deploy:staging`, without Bun loading .env
+# files into it: the builds read their own for their mode.
 deploy_package_script() {
-  (cd "$repo_root/packages/$1" && bun run "$2")
+  (cd "$repo_root/packages/$1" && bun --no-env-file run "$2")
 }
 
 # Print an error for the calling script and exit 1.

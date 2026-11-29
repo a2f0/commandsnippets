@@ -89,7 +89,7 @@ app_serves_version() {
 }
 
 website_serves_pages() {
-  for website_path in / /privacy/ /terms/; do
+  for website_path in / /about/ /contact/ /privacy/ /terms/; do
     website_status=$(fetch --output /dev/null --write-out '%{http_code}' \
       "$website_url$website_path") || return 1
     [ "$website_status" = 200 ] && continue

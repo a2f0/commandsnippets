@@ -14,9 +14,8 @@ load.
 
   --dry-run   Build the website and bundle its Worker; upload nothing.
   --rollback  Deploy a commit older than origin/main's tip (to production;
-              staging takes any commit).
-              Newer D1 migrations stay applied, so the older build must
-              work with the current schema.
+              staging takes any commit). The older build must work with the
+              live API.
 USAGE
 }
 

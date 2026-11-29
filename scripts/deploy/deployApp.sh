@@ -14,9 +14,8 @@ environment's app serves this checkout's version.
 
   --dry-run   Build the app and validate the deploy; upload nothing.
   --rollback  Deploy a commit older than origin/main's tip (to production;
-              staging takes any commit).
-              Newer D1 migrations stay applied, so the older build must
-              work with the current schema.
+              staging takes any commit). The older build must work with the
+              live API.
 USAGE
 }
 

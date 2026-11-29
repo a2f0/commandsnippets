@@ -178,7 +178,9 @@ each bundles every Worker and names the API's unapplied migrations. Verify
 existing account, Worker, route and binding identities separately: bundling
 does not plan remote resources, and the migration list does not check what the
 migrations do. Inspect pending SQL and migration semantics before any
-application or deployment.
+application or deployment. `scripts/deploy/deployApi.sh` deploys the Worker
+only when `wrangler d1 migrations list` prints `No migrations to apply`, so
+check that the new CLI still prints it.
 
 Feature-branch pushes and PR CI do not deploy. Every push to `main` or
 `staging` can trigger remote D1 migrations and deployment when the repository
