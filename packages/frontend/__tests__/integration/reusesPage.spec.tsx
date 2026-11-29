@@ -2,7 +2,6 @@ import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import {HttpResponse, http} from 'msw/http';
 import {vi} from 'vitest';
 import {apiClient} from '../../src/lib/api/apiClient';
-import {signedOutDataCleanedUp} from '../../src/lib/state/appState';
 import {publicSyncSession, syncSession} from '../../src/lib/sync/session';
 import * as sync from '../../src/lib/sync/sync';
 import {apiClientMethods} from '../util/apiClientMethods';
@@ -10,6 +9,7 @@ import {assignLoggedInCookie} from '../util/assignLoggedInCookie';
 import {mockIntersectionObserver} from '../util/intersectionObserver';
 import {mockResult} from '../util/mockResult';
 import {API, serveMockApi, server} from '../util/msw';
+import {observeCookieLogout} from '../util/observeSignOutWork';
 import {signIn, store, TEST_USER} from '../util/signIn';
 import {renderAppAt} from '../util/TestAppRouter';
 
@@ -24,6 +24,33 @@ const seedReuses = async (count: number) => {
   for (let index = 0; index < count; index += 1)
     await apiClient.forVersion(1).reuseEntry('1', `scroll-copy-${index}`);
 };
+
+async function openWithGatedPageTwo(count: number) {
+  const observer = mockIntersectionObserver();
+  signInHere();
+  await seedReuses(count);
+  const engine = syncSession(TEST_USER).sync;
+  await engine.syncAll();
+  const original = engine.entryReuses.bind(engine);
+  const gate = Promise.withResolvers<void>();
+  const reads = vi
+    .spyOn(engine, 'entryReuses')
+    .mockImplementation(async (id, page) => {
+      if (page === 2) await gate.promise;
+      return original(id, page);
+    });
+  const rendered = renderAppAt('/test/activity/reuses');
+  await list();
+  await waitFor(() => expect(observer.observers).toHaveLength(1));
+  return {
+    ...rendered,
+    observer,
+    engine,
+    gate,
+    reads,
+    first: observer.latest(),
+  };
+}
 
 describe('infinite scrolling', () => {
   it.each(['/test/activity/reuses', '/test/entries/1'])(
@@ -59,23 +86,7 @@ describe('infinite scrolling', () => {
   );
 
   it('coalesces repeated notifications and manual loading, then observes the next batch', async () => {
-    const observer = mockIntersectionObserver();
-    signInHere();
-    await seedReuses(101);
-    const engine = syncSession(TEST_USER).sync;
-    await engine.syncAll();
-    const original = engine.entryReuses.bind(engine);
-    const gate = Promise.withResolvers<void>();
-    const reads = vi
-      .spyOn(engine, 'entryReuses')
-      .mockImplementation(async (id, page) => {
-        if (page === 2) await gate.promise;
-        return original(id, page);
-      });
-    renderAppAt('/test/activity/reuses');
-    await list();
-    await waitFor(() => expect(observer.observers).toHaveLength(1));
-    const first = observer.latest();
+    const {observer, gate, reads, first} = await openWithGatedPageTwo(101);
     act(() => {
       first.intersect();
       first.intersect();
@@ -131,23 +142,8 @@ describe('infinite scrolling', () => {
   });
 
   it('ignores notifications and an in-flight page after leaving history', async () => {
-    const observer = mockIntersectionObserver();
-    signInHere();
-    await seedReuses(51);
-    const engine = syncSession(TEST_USER).sync;
-    await engine.syncAll();
-    const original = engine.entryReuses.bind(engine);
-    const gate = Promise.withResolvers<void>();
-    const reads = vi
-      .spyOn(engine, 'entryReuses')
-      .mockImplementation(async (id, page) => {
-        if (page === 2) await gate.promise;
-        return original(id, page);
-      });
-    const {history} = renderAppAt('/test/activity/reuses');
-    await list();
-    await waitFor(() => expect(observer.observers).toHaveLength(1));
-    const first = observer.latest();
+    const {history, engine, gate, reads, first} =
+      await openWithGatedPageTwo(51);
     act(() => first.intersect());
     const destinationSync = vi.spyOn(engine, 'syncAll');
     act(() => history.push('/test?entries=all'));
@@ -170,23 +166,7 @@ describe('infinite scrolling', () => {
   });
 
   it('prioritizes a queued reconnect refresh over further automatic pages', async () => {
-    const observer = mockIntersectionObserver();
-    signInHere();
-    await seedReuses(101);
-    const engine = syncSession(TEST_USER).sync;
-    await engine.syncAll();
-    const original = engine.entryReuses.bind(engine);
-    const gate = Promise.withResolvers<void>();
-    const reads = vi
-      .spyOn(engine, 'entryReuses')
-      .mockImplementation(async (id, page) => {
-        if (page === 2) await gate.promise;
-        return original(id, page);
-      });
-    renderAppAt('/test/activity/reuses');
-    await list();
-    await waitFor(() => expect(observer.observers).toHaveLength(1));
-    const first = observer.latest();
+    const {gate, reads, first} = await openWithGatedPageTwo(101);
     act(() => {
       first.intersect();
       window.dispatchEvent(new Event('online'));
@@ -319,8 +299,7 @@ it('opens all reuses from the individual history', async () => {
 
 it('shows the whole history in manageable batches', async () => {
   signInHere();
-  for (let index = 0; index < 51; index += 1)
-    await apiClient.forVersion(1).reuseEntry('1', `copy-${index}`);
+  await seedReuses(51);
   const pages = vi.spyOn(apiClientMethods, 'getEntryReuses');
   renderAppAt('/test/activity/reuses');
   expect(within(await list()).getAllByRole('listitem')).toHaveLength(50);
@@ -369,8 +348,7 @@ it('offers Retry when the first sync cannot determine a data version offline', a
 
 it('retries the next page without dropping loaded rows or duplicating a shifted row', async () => {
   signInHere();
-  for (let index = 0; index < 51; index += 1)
-    await apiClient.forVersion(1).reuseEntry('1', `copy-${index}`);
+  await seedReuses(51);
   const pages = vi.spyOn(apiClientMethods, 'getEntryReuses');
   renderAppAt('/test/activity/reuses');
   await list();
@@ -543,29 +521,11 @@ it.each(['guest', 'other user', 'staff'])(
 it('signs out and removes the private history when the cookie is cleared', async () => {
   signIn();
   assignLoggedInCookie('');
-  const session = syncSession(TEST_USER);
-  const flush = vi.spyOn(session.sync, 'flush');
-  const syncs = vi.spyOn(session.sync, 'syncAll');
-  const errors = vi.spyOn(console, 'error');
+  const logout = observeCookieLogout();
   renderAppAt('/test/activity/reuses');
   await waitFor(() => expect(store.loggedInUser).toBeNull());
   expect(screen.queryByRole('heading', {name: 'All reuses'})).toBeNull();
   // Cookie logout intentionally closes this session during mount, before
   // its collection effect finishes. Assert that interruption, not silence.
-  expect(session.db.hasBeenClosed()).toBe(true);
-  expect(flush).toHaveBeenCalledTimes(1);
-  await waitFor(() => expect(syncs).toHaveBeenCalledTimes(1));
-  await act(async () => {
-    await expect(mockResult(flush)).rejects.toMatchObject({
-      name: 'DatabaseClosedError',
-    });
-    await expect(mockResult(syncs)).rejects.toMatchObject({
-      name: 'DatabaseClosedError',
-    });
-    await signedOutDataCleanedUp();
-  });
-  expect(errors).toHaveBeenCalledExactlyOnceWith(
-    'ERROR: sync failed:',
-    expect.objectContaining({name: 'DatabaseClosedError'})
-  );
+  await logout.finish();
 });

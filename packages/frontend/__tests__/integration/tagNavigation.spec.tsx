@@ -51,6 +51,37 @@ function observeCollectionSync(user = TEST_USER, collections = 1) {
   };
 }
 
+async function expectOpensEncodedTag(
+  user: string,
+  method: 'click' | 'keyboard' | 'first tag'
+) {
+  const name = 'C#/literal%20';
+  await apiClient.forVersion(1).updateTag('1', name);
+  if (user !== TEST_USER) signInAs(user);
+  const settled = observeCollectionSync(user);
+  const root = `/${encodeURIComponent(user)}`;
+  const {history} = await renderAppAt(
+    method === 'first tag' ? root : `${root}/test-tag-2`,
+    {act: true}
+  );
+  const label = await screen.findByText(name);
+  if (method === 'click') fireEvent.click(label);
+  if (method === 'keyboard') {
+    fireEvent.click(screen.getByText('test-tag-2'));
+    fireEvent.keyDown(document, {key: 'ArrowUp', code: 'ArrowUp'});
+    fireEvent.keyDown(document, {key: 'Enter', code: 'Enter'});
+  }
+  await waitFor(() =>
+    expect(routeOf(history.location.pathname)).toEqual({
+      page: 'user',
+      user,
+      tag: name,
+    })
+  );
+  expect(await screen.findByText('entry-1-subject')).toBeInTheDocument();
+  await settled();
+}
+
 it.each(['C#', 'a/b', 'a%20b'])(
   'keeps the selected tag reachable after renaming it to %s',
   async name => {
@@ -82,33 +113,9 @@ it.each(['C#', 'a/b', 'a%20b'])(
   }
 );
 
-it.each(['click', 'keyboard', 'first tag'])(
+it.each(['click', 'keyboard', 'first tag'] as const)(
   'encodes tag names when opening by %s',
-  async method => {
-    const name = 'C#/literal%20';
-    await apiClient.forVersion(1).updateTag('1', name);
-    const settled = observeCollectionSync();
-    const {history} = await renderAppAt(
-      method === 'first tag' ? '/test' : '/test/test-tag-2',
-      {act: true}
-    );
-    const label = await screen.findByText(name);
-    if (method === 'click') fireEvent.click(label);
-    if (method === 'keyboard') {
-      fireEvent.click(screen.getByText('test-tag-2'));
-      fireEvent.keyDown(document, {key: 'ArrowUp', code: 'ArrowUp'});
-      fireEvent.keyDown(document, {key: 'Enter', code: 'Enter'});
-    }
-    await waitFor(() =>
-      expect(routeOf(history.location.pathname)).toEqual({
-        page: 'user',
-        user: TEST_USER,
-        tag: name,
-      })
-    );
-    expect(await screen.findByText('entry-1-subject')).toBeInTheDocument();
-    await settled();
-  }
+  method => expectOpensEncodedTag(TEST_USER, method)
 );
 
 it.each(['test', 'oauth/github'])(
@@ -153,36 +160,7 @@ it.each(['test', 'oauth/github'])(
   }
 );
 
-it.each(['click', 'keyboard', 'first tag'])(
+it.each(['click', 'keyboard', 'first tag'] as const)(
   'round-trips an encoded account when opening by %s',
-  async method => {
-    const user = 'oauth/github';
-    const name = 'C#/literal%20';
-    await apiClient.forVersion(1).updateTag('1', name);
-    signInAs(user);
-    const settled = observeCollectionSync(user);
-    const root = `/${encodeURIComponent(user)}`;
-    const {history} = await renderAppAt(
-      method === 'first tag' ? root : `${root}/test-tag-2`,
-      {act: true}
-    );
-    if (method !== 'first tag') {
-      const label = await screen.findByText(name);
-      if (method === 'click') fireEvent.click(label);
-      if (method === 'keyboard') {
-        fireEvent.click(screen.getByText('test-tag-2'));
-        fireEvent.keyDown(document, {key: 'ArrowUp', code: 'ArrowUp'});
-        fireEvent.keyDown(document, {key: 'Enter', code: 'Enter'});
-      }
-    }
-    await waitFor(() =>
-      expect(routeOf(history.location.pathname)).toEqual({
-        page: 'user',
-        user,
-        tag: name,
-      })
-    );
-    expect(await screen.findByText('entry-1-subject')).toBeInTheDocument();
-    await settled();
-  }
+  method => expectOpensEncodedTag('oauth/github', method)
 );

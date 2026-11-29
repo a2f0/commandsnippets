@@ -6,20 +6,17 @@
 import {DATA_VERSION_HEADER} from '@commandsnippets/api-shared';
 import {act, screen, waitFor} from '@testing-library/react';
 import {Dexie} from 'dexie';
-import invariant from 'invariant';
 import {HttpResponse, http} from 'msw/http';
-import {type MockInstance, type MockResult, vi} from 'vitest';
+import {type MockInstance, vi} from 'vitest';
 import {SYNC_INTERVAL_MS} from '../../src/lib/data/useSync';
 import {tagCursorKey} from '../../src/lib/db/database';
 import * as appState from '../../src/lib/state/appState';
 import {STORAGE_KEY} from '../../src/lib/state/appState';
-import * as sessions from '../../src/lib/sync/session';
 import {syncSession} from '../../src/lib/sync/session';
-import * as syncReads from '../../src/lib/sync/sync';
 import {assignLoggedInCookie} from '../util/assignLoggedInCookie';
 import {JSON_API} from '../util/documents';
-import {mockResult} from '../util/mockResult';
 import {API, serveMockApi, server} from '../util/msw';
+import {observePageWork} from '../util/observeSignOutWork';
 import {queryRows} from '../util/rows';
 import {signIn, store, TEST_USER} from '../util/signIn';
 import {entry, junction, seed, tag} from '../util/storeFixtures';
@@ -52,79 +49,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-
-/** Observe the sessions the page actually uses, including replacements/public. */
-function observePageWork() {
-  const observed: {
-    name: string;
-    operation: {mock: {results: readonly MockResult<Promise<unknown>>[]}};
-  }[] = [
-    {name: 'isTagSynced', operation: vi.spyOn(syncReads, 'isTagSynced')},
-    {name: 'endSyncSession', operation: vi.spyOn(sessions, 'endSyncSession')},
-    {
-      name: 'leaveForeignSession',
-      operation: vi.spyOn(appState, 'leaveForeignSession'),
-    },
-  ];
-  const known = new Set<sessions.SyncSession>();
-  const observe = (session: sessions.SyncSession) => {
-    if (known.has(session)) return session;
-    known.add(session);
-    for (const name of ['flush', 'syncAll', 'syncTag'] as const) {
-      observed.push({
-        name: `${session.username}/${session.owner}:${name}`,
-        operation: vi.spyOn(session.sync, name),
-      });
-    }
-    return session;
-  };
-  const own = sessions.syncSession;
-  const publicSession = sessions.publicSyncSession;
-  vi.spyOn(sessions, 'syncSession').mockImplementation((...args) =>
-    observe(own(...args))
-  );
-  vi.spyOn(sessions, 'publicSyncSession').mockImplementation((...args) =>
-    observe(publicSession(...args))
-  );
-  const joined = new Set<Promise<unknown>>();
-  return {
-    collections: () =>
-      observed
-        .filter(({name}) => name.endsWith(':syncAll'))
-        .flatMap(({name, operation}) => operation.mock.results.map(() => name)),
-    finish: async (expectedFailures: unknown[] = []) => {
-      const failures: unknown[] = [];
-      for (;;) {
-        const pending: {name: string; promise: Promise<unknown>}[] = [];
-        for (const {name, operation} of observed) {
-          for (let index = 0; index < operation.mock.results.length; index++) {
-            const promise = mockResult<Promise<unknown>>(operation, index);
-            if (!joined.has(promise)) {
-              joined.add(promise);
-              pending.push({name, promise});
-            }
-          }
-        }
-        if (pending.length === 0) break;
-        await act(async () => {
-          // Keep the original returns; every deliberate failure is asserted
-          // by its scenario, never allowed through by a shared error filter.
-          const results = await Promise.allSettled(
-            pending.map(({promise}) => promise)
-          );
-          for (const [index, result] of results.entries()) {
-            if (result.status === 'rejected') {
-              const operation = pending[index];
-              invariant(operation, 'the rejected operation was observed');
-              failures.push({name: operation.name, reason: result.reason});
-            }
-          }
-        });
-      }
-      expect(failures).toEqual(expectedFailures);
-    },
-  };
-}
 
 /** The entries the list shows (drag handle, subject, body), in order. */
 const listed = () =>

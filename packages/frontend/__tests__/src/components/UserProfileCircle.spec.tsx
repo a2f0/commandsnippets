@@ -34,6 +34,22 @@ async function clickLogout(button: HTMLElement) {
   });
 }
 
+async function openUserMenu(username = 'testuser') {
+  renderWithContext(username);
+  const profileButton = screen.getByLabelText(username);
+  await act(async () => {
+    fireEvent.click(profileButton);
+  });
+  return profileButton;
+}
+
+async function openAndLogout(username = 'testuser') {
+  await openUserMenu(username);
+  const logoutButton = await screen.findByText('Logout');
+  expect(logoutButton).toBeInTheDocument();
+  await clickLogout(logoutButton);
+}
+
 describe('UserProfileCircle', () => {
   beforeEach(() => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -75,13 +91,7 @@ describe('UserProfileCircle', () => {
 
   describe('Dropdown Menu', () => {
     it('opens dropdown menu on click', async () => {
-      renderWithContext('testuser');
-
-      const profileButton = screen.getByLabelText('testuser');
-
-      await act(async () => {
-        fireEvent.click(profileButton);
-      });
+      await openUserMenu();
 
       expect(await screen.findByText('Logout')).toBeInTheDocument();
       // The username, then Logout: no Profile or Settings, which did nothing
@@ -91,13 +101,7 @@ describe('UserProfileCircle', () => {
     });
 
     it('displays username in dropdown', async () => {
-      renderWithContext('testuser');
-
-      const profileButton = screen.getByLabelText('testuser');
-
-      await act(async () => {
-        fireEvent.click(profileButton);
-      });
+      await openUserMenu();
 
       await waitFor(() => {
         // The username should be displayed at the top of the menu
@@ -107,13 +111,7 @@ describe('UserProfileCircle', () => {
     });
 
     it('closes dropdown on Escape', async () => {
-      renderWithContext('testuser');
-
-      const profileButton = screen.getByLabelText('testuser');
-
-      await act(async () => {
-        fireEvent.click(profileButton);
-      });
+      await openUserMenu();
 
       const menu = await screen.findByRole('menu');
 
@@ -148,13 +146,7 @@ describe('UserProfileCircle', () => {
     });
 
     it('updates ARIA expanded when menu is open', async () => {
-      renderWithContext('testuser');
-
-      const profileButton = screen.getByLabelText('testuser');
-
-      await act(async () => {
-        fireEvent.click(profileButton);
-      });
+      const profileButton = await openUserMenu();
 
       await waitFor(() => {
         expect(profileButton).toHaveAttribute('aria-expanded', 'true');
@@ -166,20 +158,7 @@ describe('UserProfileCircle', () => {
   describe('Logout Functionality', () => {
     it('successfully logs out and closes menu', async () => {
       // The default MSW handler returns success for logout
-      renderWithContext('testuser');
-
-      // Open the menu
-      const profileButton = screen.getByLabelText('testuser');
-      await act(async () => {
-        fireEvent.click(profileButton);
-      });
-
-      // Wait for menu to be open
-      expect(await screen.findByText('Logout')).toBeInTheDocument();
-
-      // Click logout
-      const logoutButton = screen.getByText('Logout');
-      await clickLogout(logoutButton);
+      await openAndLogout();
 
       // Verify menu is closed after logout
       await waitFor(() => {
@@ -198,20 +177,7 @@ describe('UserProfileCircle', () => {
         })
       );
 
-      renderWithContext('testuser');
-
-      // Open the menu
-      const profileButton = screen.getByLabelText('testuser');
-      await act(async () => {
-        fireEvent.click(profileButton);
-      });
-
-      // Wait for menu to be open
-      expect(await screen.findByText('Logout')).toBeInTheDocument();
-
-      // Click logout
-      const logoutButton = screen.getByText('Logout');
-      await clickLogout(logoutButton);
+      await openAndLogout();
 
       // Verify error was logged
       await waitFor(() => {
@@ -234,20 +200,7 @@ describe('UserProfileCircle', () => {
         .spyOn(apiClient, 'logout')
         .mockRejectedValue(new Error('Network failure'));
 
-      renderWithContext('testuser');
-
-      // Open the menu
-      const profileButton = screen.getByLabelText('testuser');
-      await act(async () => {
-        fireEvent.click(profileButton);
-      });
-
-      // Verify menu is open
-      expect(await screen.findByText('Logout')).toBeInTheDocument();
-
-      // Click logout
-      const logoutButton = screen.getByText('Logout');
-      await clickLogout(logoutButton);
+      await openAndLogout();
 
       // Verify error was logged
       await waitFor(() => {
