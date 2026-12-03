@@ -1,6 +1,6 @@
-import {eq} from 'drizzle-orm';
+import {asc, eq} from 'drizzle-orm';
 import {describe, expect, it} from 'vitest';
-import {users} from '../../src/db/schema';
+import {logins, users} from '../../src/db/schema';
 import {createUser} from '../../src/services/users';
 import {
   ApiClient,
@@ -42,8 +42,18 @@ describe('concurrent first logins', () => {
       .from(users)
       .where(eq(users.email, email));
     expect(accounts.map(account => account.id)).toEqual([competitor]);
-    // This login was the account's second.
+    // This login was the account's second, recorded beside its signup.
     expect(accounts[0]?.login_count).toBe(2);
+    expect(
+      await db()
+        .select({provider: logins.provider, signup: logins.signup})
+        .from(logins)
+        .where(eq(logins.user_id, competitor))
+        .orderBy(asc(logins.id))
+    ).toEqual([
+      {provider: TEST_SIGN_IN.provider, signup: true},
+      {provider: 'google', signup: false},
+    ]);
     expect(setCookies(response)['Authorization']?.value).toBe(
       await tokenFor(competitor)
     );

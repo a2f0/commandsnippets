@@ -1,5 +1,9 @@
 import {useCallback, useEffect, useState} from 'react';
-import {AdminForbiddenError, type AdminPage} from '../../lib/api/adminApi';
+import {
+  AdminApiError,
+  AdminForbiddenError,
+  type AdminPage,
+} from '../../lib/api/adminApi';
 
 interface AdminListOptions<Request, Item> {
   load: (request: Request, signal: AbortSignal) => Promise<AdminPage<Item>>;
@@ -10,6 +14,18 @@ interface AdminListOptions<Request, Item> {
   /** The request to load instead after an error (a page gone), if any. */
   fallback?: (error: unknown, request: Request) => Request | null;
 }
+
+/**
+ * The page before, when the page asked for is gone (a 404 past the end): a
+ * change, or a deleted account, emptied the last one. A `fallback`.
+ */
+export const pageGone = <Request extends {page: number}>(
+  error: unknown,
+  request: Request
+): Request | null =>
+  error instanceof AdminApiError && error.status === 404 && request.page > 1
+    ? {...request, page: request.page - 1}
+    : null;
 
 /**
  * A page of an admin list. A new request object (a copy too: `reload`)

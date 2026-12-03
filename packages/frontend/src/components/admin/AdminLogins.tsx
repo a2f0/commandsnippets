@@ -18,7 +18,7 @@ import {useTypedTranslation} from '../../i18n/hooks';
 import {type AdminLogin, listLogins} from '../../lib/api/adminApi';
 import {formatTimestamp} from '../../lib/formatTimestamp';
 import {AdminLoadError} from './AdminLoadError';
-import {useAdminList} from './useAdminList';
+import {pageGone, useAdminList} from './useAdminList';
 
 const PAGE_SIZE = 25;
 
@@ -89,7 +89,13 @@ const AdminLogins = ({user, onShowAll, onForbidden}: IProps) => {
   const {t: tCommon} = useTypedTranslation('common');
   const {request, setRequest, page, loading, loadFailed, reload} = useAdminList(
     {userId: user?.id ?? null, page: 1, pageSize: PAGE_SIZE},
-    {load: listLogins, onForbidden, failure: 'Loading logins'}
+    // A deleted account takes its logins, and can empty the last page.
+    {
+      load: listLogins,
+      onForbidden,
+      failure: 'Loading logins',
+      fallback: pageGone,
+    }
   );
 
   return (

@@ -4,7 +4,6 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {useContextMenu} from '../../hooks/useContextMenu';
 import {useTypedTranslation} from '../../i18n/hooks';
 import {
-  AdminApiError,
   AdminForbiddenError,
   type AdminUser,
   type AdminUserSortField,
@@ -27,7 +26,7 @@ import {
 } from './AdminUserContextMenu';
 import {AdminUsersTable} from './AdminUsersTable';
 import {AdminUsersToolbar} from './AdminUsersToolbar';
-import {useAdminList} from './useAdminList';
+import {pageGone, useAdminList} from './useAdminList';
 
 const PAGE_SIZES = [25, 50, 100];
 const SEARCH_DELAY_MS = 300;
@@ -40,12 +39,6 @@ const INITIAL_QUERY: AdminUsersQuery = {
   page: 1,
   pageSize: PAGE_SIZES[0] ?? 25,
 };
-
-/** The page before, when a change emptied the last one. */
-const pageGone = (error: unknown, query: AdminUsersQuery) =>
-  error instanceof AdminApiError && error.status === 404 && query.page > 1
-    ? {...query, page: query.page - 1}
-    : null;
 
 /** Deactivating and marking for deletion both end the user's sessions. */
 function applyAction(user: AdminUser, action: AdminUserChange) {

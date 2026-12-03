@@ -1,9 +1,13 @@
-import {CODES} from '@commandsnippets/api-shared';
+import {type AdminLogin, CODES} from '@commandsnippets/api-shared';
 import {fireEvent, screen, waitFor, within} from '@testing-library/react';
 import invariant from 'invariant';
 import {HttpResponse, http} from 'msw/http';
 
-import {errorDocument, listDocument} from '../../../../src/msw/documents';
+import {
+  errorDocument,
+  listDocument,
+  pagination,
+} from '../../../../src/msw/documents';
 import {assignLoggedInCookie} from '../../../util/assignLoggedInCookie';
 import {API, recordRequests, serveMockApi, server} from '../../../util/msw';
 import {signIn} from '../../../util/signIn';
@@ -41,6 +45,48 @@ async function loginRows(): Promise<string[][]> {
     within(row)
       .getAllByRole('cell')
       .map(cell => cell.textContent ?? '')
+  );
+}
+
+/** One of `count` logins of alice's, numbered from the newest. */
+const aliceLogin = (n: number): AdminLogin => ({
+  type: 'AdminLogin',
+  id: String(100 - n),
+  attributes: {
+    created: `2026-09-${String(28 - (n % 28)).padStart(2, '0')}T00:00:00.000000`,
+    provider: 'github',
+    signup: false,
+    ip: `198.51.100.${n}`,
+    country: 'NZ',
+    user_agent: null,
+    user_id: '7',
+    username: 'alice',
+  },
+});
+
+/**
+ * `GET /admin/logins` in pages of `count` logins, as the API answers it: a
+ * page past the last is a 404, as is any page once `gone` says it is.
+ */
+function pagedLogins(count: number, gone: (page: number) => boolean) {
+  const logins = Array.from({length: count}, (_, n) => aliceLogin(n));
+  server.use(
+    http.get(`${API}/admin/logins`, ({request}) => {
+      const params = new URL(request.url).searchParams;
+      const size = Number(params.get('page[size]'));
+      const number = Number(params.get('page[number]'));
+      const pages = Math.max(1, Math.ceil(count / size));
+      if (number > pages || gone(number)) {
+        return HttpResponse.json(
+          errorDocument(404, CODES.notFound, 'Invalid page.'),
+          {status: 404}
+        );
+      }
+      return HttpResponse.json({
+        ...pagination(request.url, number, pages, count),
+        data: logins.slice((number - 1) * size, number * size),
+      });
+    })
   );
 }
 
@@ -150,6 +196,48 @@ describe('AdminLogins', () => {
     fireEvent.click(button);
     fireEvent.click(await screen.findByRole('menuitem', {name: 'View logins'}));
     expect(await screen.findByText('No logins yet.')).toBeInTheDocument();
+  });
+
+  it("pages through a user's logins, keeping the filter", async () => {
+    pagedLogins(30, () => false);
+    await openAdmin();
+    const button = document.getElementById('adminUserMenuButton7');
+    invariant(button, "alice's menu button is shown");
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole('menuitem', {name: 'View logins'}));
+    await waitFor(async () => expect(await loginRows()).toHaveLength(25));
+
+    fireEvent.click(screen.getByRole('button', {name: /next page/i}));
+
+    await waitFor(async () => expect(await loginRows()).toHaveLength(5));
+    expect(Object.fromEntries(loginRequests.at(-1) ?? [])).toEqual({
+      'page[number]': '2',
+      'page[size]': '25',
+      'filter[user_id]': '7',
+    });
+    expect(screen.getByText('26–30 of 30')).toBeInTheDocument();
+  });
+
+  it('steps back a page when the one asked for is gone', async () => {
+    // A deleted account's logins went with it: page 2 is past the end now.
+    let deleted = false;
+    pagedLogins(30, page => deleted && page > 1);
+    await openAdmin();
+    fireEvent.click(screen.getByRole('tab', {name: 'Logins'}));
+    await waitFor(async () => expect(await loginRows()).toHaveLength(25));
+
+    deleted = true;
+    fireEvent.click(screen.getByRole('button', {name: /next page/i}));
+
+    await waitFor(() =>
+      expect(loginRequests.map(params => params.get('page[number]'))).toEqual([
+        '1',
+        '2',
+        '1',
+      ])
+    );
+    await waitFor(async () => expect(await loginRows()).toHaveLength(25));
+    expect(document.getElementById('adminLoginsError')).toBeNull();
   });
 
   it('says so when the logins cannot load, and retries', async () => {
