@@ -494,17 +494,59 @@ describe('AdminPage', () => {
     expect(patches).toHaveLength(0);
   });
 
-  it("won't let staff deactivate or mark their own account", async () => {
+  it("opens staff's own menu, but won't let them deactivate or mark their account", async () => {
     await renderAppAt('/admin', {act: true});
     await usersTable();
 
-    expect(document.getElementById('adminUserMenuButton1')).toBeDisabled();
-    expect(document.getElementById('adminUserMenuButton7')).toBeEnabled();
+    // Their own row's menu opens, from its button or a right-click.
+    expect(await openMenu('1')).toEqual([
+      'View data',
+      'View logins',
+      'Deactivate',
+      'Mark for deletion',
+    ]);
+    const blocked = ['Deactivate', 'Mark for deletion'].map(name =>
+      screen.getByRole('menuitem', {name})
+    );
+    for (const item of blocked) {
+      expect(item).toHaveAttribute('aria-disabled', 'true');
+      expect(item).toHaveAccessibleDescription(
+        'You cannot deactivate or delete your own account.'
+      );
+    }
+    for (const name of ['View data', 'View logins']) {
+      expect(screen.getByRole('menuitem', {name})).not.toHaveAttribute(
+        'aria-disabled'
+      );
+    }
+    // A disabled item asks nothing and changes nothing.
+    for (const item of blocked) {
+      fireEvent.click(item);
+    }
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(patches).toHaveLength(0);
+
+    // Their logins open from it, as anyone's do.
+    fireEvent.click(screen.getByRole('menuitem', {name: 'View logins'}));
+    expect(await screen.findByText('Logins of test')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', {name: 'Users'}));
+    await waitFor(() => expect(row('1')).toBeInTheDocument());
+
+    fireEvent.contextMenu(row('1'), {clientX: 200, clientY: 300});
+    const deactivate = await screen.findByRole('menuitem', {
+      name: 'Deactivate',
+    });
+    expect(deactivate).toHaveAttribute('aria-disabled', 'true');
+    // Anyone else's account can still be changed.
+    fireEvent.keyDown(deactivate, {key: 'Escape'});
+    await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull());
+    expect(await openMenu('7')).toContain('Deactivate');
     expect(
-      screen.getByRole('button', {name: 'Actions for alice'})
-    ).toBeInTheDocument();
-    fireEvent.contextMenu(row('1'));
-    expect(screen.queryByRole('menuitem')).toBeNull();
+      screen.getByRole('menuitem', {name: 'Deactivate'})
+    ).not.toHaveAttribute('aria-disabled');
+    expect(
+      screen.queryByText('You cannot deactivate or delete your own account.')
+    ).toBeNull();
   });
 
   it('searches and filters by status', async () => {

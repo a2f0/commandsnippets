@@ -40,7 +40,6 @@ interface IProps {
   /** The page's users, or null before the first has loaded. */
   users: AdminUser[] | null;
   query: AdminUsersQuery;
-  currentUsername: string | null;
   onSort: (field: AdminUserSortField) => void;
   onOpenMenu: (user: AdminUser, at: IMouse) => void;
   onContextMenu: (user: AdminUser, event: React.MouseEvent) => void;
@@ -82,7 +81,6 @@ const ColumnHeader = ({
 export const AdminUsersTable = ({
   users,
   query,
-  currentUsername,
   onSort,
   onOpenMenu,
   onContextMenu,
@@ -109,7 +107,6 @@ export const AdminUsersTable = ({
             <AdminUserRow
               key={user.id}
               user={user}
-              isSelf={user.username === currentUsername}
               onOpenMenu={onOpenMenu}
               onContextMenu={onContextMenu}
             />

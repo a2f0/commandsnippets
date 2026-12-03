@@ -1,5 +1,5 @@
 import MoreVert from '@mui/icons-material/MoreVert';
-import {Chip, IconButton, TableCell, TableRow, Tooltip} from '@mui/material';
+import {Chip, IconButton, TableCell, TableRow} from '@mui/material';
 import type React from 'react';
 import {useTypedTranslation} from '../../i18n/hooks';
 import type {AdminUser} from '../../lib/api/adminApi';
@@ -8,8 +8,6 @@ import type {IMouse} from '../../lib/shared';
 
 interface IProps {
   user: AdminUser;
-  /** The signed-in user's own row: no actions. */
-  isSelf: boolean;
   /** Opens the user's actions menu below their actions button. */
   onOpenMenu: (user: AdminUser, at: IMouse) => void;
   /** Opens the user's actions menu where the row was right-clicked. */
@@ -39,12 +37,7 @@ const StatusChip = ({user}: {user: AdminUser}) => {
 };
 
 /** A user in the admin users table. */
-export const AdminUserRow = ({
-  user,
-  isSelf,
-  onOpenMenu,
-  onContextMenu,
-}: IProps) => {
+export const AdminUserRow = ({user, onOpenMenu, onContextMenu}: IProps) => {
   const {t, i18n} = useTypedTranslation('admin');
   const formatDate = (value: string | null) =>
     value === null ? t('never') : formatTimestamp(value, i18n.language);
@@ -57,7 +50,7 @@ export const AdminUserRow = ({
   return (
     <TableRow
       id={`adminUserRow${user.id}`}
-      onContextMenu={isSelf ? undefined : event => onContextMenu(user, event)}
+      onContextMenu={event => onContextMenu(user, event)}
     >
       <TableCell>
         {user.username}
@@ -82,20 +75,15 @@ export const AdminUserRow = ({
         <StatusChip user={user} />
       </TableCell>
       <TableCell align="right">
-        <Tooltip title={isSelf ? t('cannotChangeSelf') : ''}>
-          <span>
-            <IconButton
-              id={`adminUserMenuButton${user.id}`}
-              size="small"
-              aria-label={t('userActions', {username: user.username})}
-              aria-haspopup="menu"
-              disabled={isSelf}
-              onClick={openFromButton}
-            >
-              <MoreVert fontSize="small" />
-            </IconButton>
-          </span>
-        </Tooltip>
+        <IconButton
+          id={`adminUserMenuButton${user.id}`}
+          size="small"
+          aria-label={t('userActions', {username: user.username})}
+          aria-haspopup="menu"
+          onClick={openFromButton}
+        >
+          <MoreVert fontSize="small" />
+        </IconButton>
       </TableCell>
     </TableRow>
   );

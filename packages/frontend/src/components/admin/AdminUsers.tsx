@@ -268,7 +268,6 @@ const AdminUsers = ({currentUsername, onForbidden, onViewLogins}: IProps) => {
       <AdminUsersTable
         users={users?.items ?? null}
         query={query}
-        currentUsername={currentUsername}
         onSort={field => setQuery(current => sortedBy(current, field))}
         onOpenMenu={userMenu.openAt}
         onContextMenu={userMenu.onContextMenu}
@@ -280,7 +279,10 @@ const AdminUsers = ({currentUsername, onForbidden, onViewLogins}: IProps) => {
           setQuery={setQuery}
         />
       )}
-      <AdminUserContextMenu {...userMenu.menuProps} />
+      <AdminUserContextMenu
+        {...userMenu.menuProps}
+        currentUsername={currentUsername}
+      />
       <AdminConfirmDialog
         pending={change.pending}
         updating={change.updating}

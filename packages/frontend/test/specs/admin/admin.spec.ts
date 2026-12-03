@@ -51,8 +51,18 @@ describe('Admin page', () => {
       'aria-selected',
       'true'
     );
-    // Their own account cannot be deactivated or marked for deletion.
-    await expect(BasePage.adminUserMenuButton('1')).toBeDisabled();
+    // Their own account's menu opens, but cannot deactivate or mark it.
+    await BasePage.adminUserMenuButton('1').waitAndLeftClick();
+    await expect(BasePage.adminUserMenuDeactivate).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    await expect(BasePage.adminUserMenuMarkForDeletion).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    await browser.keys('Escape');
+    await BasePage.adminUserMenuDeactivate.waitForExist({reverse: true});
 
     // The row's ⋮ button opens its menu.
     await BasePage.adminUserMenuButton('7').waitAndLeftClick();

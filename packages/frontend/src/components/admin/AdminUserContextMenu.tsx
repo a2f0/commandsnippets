@@ -1,3 +1,4 @@
+import {Typography} from '@mui/material';
 import React from 'react';
 
 import {useTypedTranslation} from '../../i18n/hooks';
@@ -45,9 +46,21 @@ function actionsFor(user: AdminUser): AdminUserAction[] {
   ];
 }
 
+/** Says why staff cannot change their own account. */
+const SELF_NOTE_ID = 'adminUserMenuSelfNote';
+
+/** Changes the server refuses for one's own account. */
+const isChange = (action: AdminUserAction): action is AdminUserChange =>
+  action !== 'viewData' && action !== 'viewLogins';
+
 interface IProps {
   /** The user the menu is for; kept while it closes, so its items stay. */
   user: AdminUser | null;
+  /**
+   * The signed-in staff member's username: on their own account the menu
+   * still reads their data and logins, but it cannot change the account.
+   */
+  currentUsername: string | null;
   /** Where it opens; `initialMouse` closes it. */
   mouse: IMouse;
   onClose: () => void;
@@ -55,8 +68,15 @@ interface IProps {
 }
 
 /** A row's menu on the admin users table: its ⋮ button, or a right-click. */
-const AdminUserContextMenu = ({user, mouse, onClose, onAction}: IProps) => {
+const AdminUserContextMenu = ({
+  user,
+  currentUsername,
+  mouse,
+  onClose,
+  onAction,
+}: IProps) => {
   const {t} = useTypedTranslation('admin');
+  const isSelf = user !== null && user.username === currentUsername;
 
   return (
     <ContextMenu
@@ -65,18 +85,35 @@ const AdminUserContextMenu = ({user, mouse, onClose, onAction}: IProps) => {
       onClose={onClose}
     >
       {user !== null &&
-        actionsFor(user).map(action => (
-          <StyledMenuItem
-            key={action}
-            id={MENU_ITEM_IDS[action]}
-            onClick={() => {
-              onClose();
-              onAction(user, action);
-            }}
-          >
-            {t(action)}
-          </StyledMenuItem>
-        ))}
+        actionsFor(user).map(action => {
+          const blocked = isSelf && isChange(action);
+          return (
+            <StyledMenuItem
+              key={action}
+              id={MENU_ITEM_IDS[action]}
+              disabled={blocked}
+              describedBy={blocked ? SELF_NOTE_ID : undefined}
+              onClick={() => {
+                onClose();
+                onAction(user, action);
+              }}
+            >
+              {t(action)}
+            </StyledMenuItem>
+          );
+        })}
+      {isSelf && (
+        <Typography
+          id={SELF_NOTE_ID}
+          component="li"
+          role="presentation"
+          variant="caption"
+          color="text.secondary"
+          sx={{display: 'block', px: 2, py: 0.5, maxWidth: 240}}
+        >
+          {t('cannotChangeSelf')}
+        </Typography>
+      )}
     </ContextMenu>
   );
 };
