@@ -515,6 +515,22 @@ describe('BottomBar Component', () => {
         });
       });
 
+      it('offers Vietnamese, by its own name', async () => {
+        const user = userEvent.setup();
+        render(<BottomBarWithProviders />);
+
+        const languageSelect = screen.getByRole('combobox');
+        await user.click(languageSelect);
+        await user.click(
+          await screen.findByRole('menuitem', {name: 'Tiếng Việt'})
+        );
+
+        await waitFor(() => {
+          expect(i18n.language).toBe('vi');
+          expect(languageSelect.textContent).toBe('[Tiếng Việt]');
+        });
+      });
+
       it('persists language selection across component re-renders', async () => {
         const user = userEvent.setup();
         const {rerender} = render(<BottomBarWithProviders />);

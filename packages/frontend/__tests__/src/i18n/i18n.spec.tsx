@@ -44,9 +44,10 @@ describe('i18n', () => {
     expect(i18n.language).toBe('en');
   });
 
-  it('should have English and Spanish as supported languages', () => {
+  it('should have English, Spanish and Vietnamese as supported languages', () => {
     expect(i18n.options.supportedLngs).toContain('en');
     expect(i18n.options.supportedLngs).toContain('es');
+    expect(i18n.options.supportedLngs).toContain('vi');
   });
 
   it('should render English translations correctly', async () => {
@@ -92,8 +93,8 @@ describe('i18n', () => {
     });
   });
 
-  it('should have translations for both languages in all namespaces', () => {
-    const languages = ['en', 'es'] as const;
+  it('should have translations for every language in all namespaces', () => {
+    const languages = ['en', 'es', 'vi'] as const;
     const namespaces = ['common', 'menu', 'tags', 'entries', 'admin'];
 
     languages.forEach(lang => {
@@ -145,6 +146,10 @@ describe('i18n', () => {
     ],
     ['es', 'tags', 'tagCount', '1 etiqueta', '2 etiquetas'],
     ['es', 'entries', 'entryCount', '1 entrada', '2 entradas'],
+    // One plural form: the `_other` text, for every count.
+    ['vi', 'menu', 'logEntry', '1 mục nhật ký', '2 mục nhật ký'],
+    ['vi', 'tags', 'tagCount', '1 thẻ', '2 thẻ'],
+    ['vi', 'entries', 'reusedCount', 'Đã dùng lại 1 lần', 'Đã dùng lại 2 lần'],
   ])('pluralizes %s %s:%s for 1 and 2', (lng, ns, key, one, two) => {
     const t = i18n.getFixedT(lng, ns);
 
