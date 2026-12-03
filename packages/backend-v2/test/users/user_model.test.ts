@@ -6,6 +6,7 @@ import {
   db,
   entriesOf,
   isoformat,
+  TEST_SIGN_IN,
   tagsOf,
   tokenFor,
   userFactory,
@@ -28,7 +29,12 @@ describe('TestUserModel', () => {
 
   it('test_usernames_cannot_be_none', async () => {
     await expect(
-      createUser(db(), null as unknown as string, 'none@example.com')
+      createUser(
+        db(),
+        null as unknown as string,
+        'none@example.com',
+        TEST_SIGN_IN
+      )
     ).rejects.toThrow();
   });
 
@@ -55,7 +61,7 @@ describe('TestUserModel', () => {
 
   it('test_emails_cannot_be_none', async () => {
     await expect(
-      createUser(db(), 'no-email', null as unknown as string)
+      createUser(db(), 'no-email', null as unknown as string, TEST_SIGN_IN)
     ).rejects.toThrow();
   });
 
@@ -74,7 +80,12 @@ describe('TestUserModel', () => {
 // the example tags and entries: new accounts start empty.
 describe('UserCreationDefaults', () => {
   it('creates a token and no tags, entries or junctions', async () => {
-    const user = await createUser(db(), 'new-user', 'new-user@example.com');
+    const user = await createUser(
+      db(),
+      'new-user',
+      'new-user@example.com',
+      TEST_SIGN_IN
+    );
     expect(await tokenFor(user.id)).toMatch(/^[0-9a-f]{40}$/);
     expect(user.last_login).toBe(user.date_joined);
     expect(user.login_count).toBe(1);
@@ -89,7 +100,12 @@ describe('UserCreationDefaults', () => {
   });
 
   it('gives the user row increasing timestamps', async () => {
-    const user = await createUser(db(), 'timestamps', 'timestamps@example.com');
+    const user = await createUser(
+      db(),
+      'timestamps',
+      'timestamps@example.com',
+      TEST_SIGN_IN
+    );
     expect(user.date_joined < user.date_updated).toBe(true);
     expect(isoformat(user.date_updated)).toMatch(
       /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?$/

@@ -1,4 +1,7 @@
-/** The admin API: users, their data (read-only), and the audit log. */
+/**
+ * The admin API: users, their data (read-only), the audit log, and the
+ * logins.
+ */
 import {
   type AdminAuditAction,
   type AdminAuditLogEntry,
@@ -9,7 +12,11 @@ import {
 } from '@commandsnippets/api-shared';
 import {HttpResponse} from 'msw/http';
 import {listDocument} from '../documents';
-import type {MockAdminUser, MockAuditEntry} from '../fixtures';
+import {
+  adminLogins,
+  type MockAdminUser,
+  type MockAuditEntry,
+} from '../fixtures';
 import {
   adminDataOf,
   changedSince,
@@ -38,6 +45,8 @@ const adminUserResource = (user: MockAdminUser): AdminUser => ({
     entry_count: 12,
     tag_count: 3,
     data_version: 1,
+    registration_ip: user.registration_ip,
+    registration_country: user.registration_country,
   },
 });
 
@@ -196,6 +205,19 @@ const listAuditLog = ({request}: RouteInfo) =>
     listDocument(request.url, adminAuditLog.map(adminAuditLogResource))
   );
 
+/** The logins, newest first; `filter[user_id]`: one account's. */
+function listLogins({request}: RouteInfo) {
+  const userId = new URL(request.url).searchParams.get('filter[user_id]');
+  return HttpResponse.json(
+    listDocument(
+      request.url,
+      adminLogins.filter(
+        login => userId === null || login.attributes.user_id === userId
+      )
+    )
+  );
+}
+
 export const adminRoutes = (baseUrl: string) => [
   route('GET', `${baseUrl}/admin/users`, listAdminUsers),
   route('GET', `${baseUrl}/admin/users/:id/tags`, listAdminUserTags),
@@ -207,4 +229,5 @@ export const adminRoutes = (baseUrl: string) => [
   ),
   route('PATCH', `${baseUrl}/admin/users/:id`, patchAdminUser),
   route('GET', `${baseUrl}/admin/audit_log`, listAuditLog),
+  route('GET', `${baseUrl}/admin/logins`, listLogins),
 ];

@@ -253,6 +253,8 @@ describe('GET /admin/users', () => {
       is_staff: false,
       is_active: true,
       date_marked_for_deletion: null,
+      registration_ip: null,
+      registration_country: null,
     });
     expect(await usernames('bobs')).toEqual(['BobSmith']);
     expect(await usernames('SMITH@EXAMPLE')).toEqual(['BobSmith']);

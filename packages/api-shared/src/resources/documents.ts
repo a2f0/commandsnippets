@@ -9,7 +9,11 @@ import {
   documentSchema,
   listDocumentSchema,
 } from '../jsonapi/response';
-import {adminAuditLogEntrySchema, adminUserSchema} from './admin';
+import {
+  adminAuditLogEntrySchema,
+  adminLoginSchema,
+  adminUserSchema,
+} from './admin';
 import {tagSchema} from './tag';
 import {tagTextEntrySchema} from './tagTextEntry';
 import {textEntrySchema} from './textEntry';
@@ -100,6 +104,12 @@ export const adminAuditLogListDocumentSchema = listDocumentSchema(
   none
 );
 
+/** `/api/v1/admin/logins`. */
+export const adminLoginListDocumentSchema = listDocumentSchema(
+  adminLoginSchema,
+  none
+);
+
 export type UserDocument = z.output<typeof userDocumentSchema>;
 export type TagDocument = z.output<typeof tagDocumentSchema>;
 export type TagListDocument = z.output<typeof tagListDocumentSchema>;
@@ -132,4 +142,7 @@ export type AdminUserListDocument = z.output<
 >;
 export type AdminAuditLogListDocument = z.output<
   typeof adminAuditLogListDocumentSchema
+>;
+export type AdminLoginListDocument = z.output<
+  typeof adminLoginListDocumentSchema
 >;

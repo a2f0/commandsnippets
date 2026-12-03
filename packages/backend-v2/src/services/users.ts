@@ -1,10 +1,27 @@
-import {and, asc, eq, sql} from 'drizzle-orm';
+import type {LoginProvider} from '@commandsnippets/api-shared';
+import {and, asc, eq, type SQL, sql} from 'drizzle-orm';
+import type {RequestOrigin} from '../auth/requestOrigin';
 import type {Db} from '../db/client';
 import {isEmailViolation, isUniqueViolation} from '../db/errors';
-import {tokens, type User, users} from '../db/schema';
+import {logins, tokens, type User, users} from '../db/schema';
 import {now} from '../lib/clock';
 import RESERVED_USERNAMES from './reserved-usernames.json';
 import {newToken} from './tokens';
+
+/** A login: the provider it went through, and where it came from. */
+export interface SignIn extends RequestOrigin {
+  provider: LoginProvider;
+}
+
+/** `signIn`'s users_login row, for `userId` (an id, or a subquery). */
+function loginRow(
+  userId: number | SQL,
+  signIn: SignIn,
+  created: string,
+  signup: boolean
+) {
+  return {user_id: userId, created, signup, ...signIn};
+}
 
 function randomDigits(length: number): string {
   const bytes = crypto.getRandomValues(new Uint8Array(length));
@@ -12,14 +29,16 @@ function randomDigits(length: number): string {
 }
 
 /**
- * Insert a user together with their auth token (Django's post_save signal),
- * in one D1 batch so it is all-or-nothing. New accounts start with no tags or
- * entries.
+ * Insert a user together with their auth token (Django's post_save signal)
+ * and the login that made the account (its signup, whose origin the account
+ * keeps), in one D1 batch so it is all-or-nothing. New accounts start with no
+ * tags or entries.
  */
 async function insertUserWithToken(
   db: Db,
   username: string,
-  email: string
+  email: string,
+  signIn: SignIn
 ): Promise<User> {
   const joined = now();
   const userId = sql`(SELECT id FROM users_user WHERE username = ${username})`;
@@ -35,9 +54,12 @@ async function insertUserWithToken(
         last_login: joined,
         last_active: joined,
         login_count: 1,
+        registration_ip: signIn.ip,
+        registration_country: signIn.country,
       })
       .returning(),
     db.insert(tokens).values(newToken(userId)),
+    db.insert(logins).values(loginRow(userId, signIn, joined, true)),
   ]);
   if (user === undefined) {
     throw new Error(`creating user ${username} returned no row`);
@@ -64,7 +86,8 @@ export function isReservedUsername(username: string): boolean {
 export async function createUser(
   db: Db,
   username: string,
-  email: string
+  email: string,
+  signIn: SignIn
 ): Promise<User> {
   let candidate = username;
   for (let suffixLength = 1; suffixLength <= 20; suffixLength++) {
@@ -77,7 +100,7 @@ export async function createUser(
           .limit(1);
     if (taken === undefined) {
       try {
-        return await insertUserWithToken(db, candidate, email);
+        return await insertUserWithToken(db, candidate, email, signIn);
       } catch (error) {
         // Only a username clash is retried with a new name; an email clash
         // means the account exists, which the caller must handle.
@@ -100,7 +123,8 @@ export async function createUser(
 export async function getOrCreateUser(
   db: Db,
   username: string,
-  email: string
+  email: string,
+  signIn: SignIn
 ): Promise<{user: User; created: boolean}> {
   // No email is no account's (`users_user_email_unique`'s condition, which
   // lets the lookup use it).
@@ -118,7 +142,10 @@ export async function getOrCreateUser(
     return {user: existing, created: false};
   }
   try {
-    return {user: await createUser(db, username, email), created: true};
+    return {
+      user: await createUser(db, username, email, signIn),
+      created: true,
+    };
   } catch (error) {
     const concurrent = isEmailViolation(error) ? await find() : undefined;
     if (concurrent === undefined) {
@@ -129,17 +156,25 @@ export async function getOrCreateUser(
 }
 
 /**
- * A returning user's login: bump last_login and login_count. A login is
- * activity too, whether or not the request carried a token.
+ * A returning user's login: bump last_login and login_count, and record it,
+ * in one batch. A login is activity too, whether or not the request carried
+ * a token.
  */
-export async function recordLogin(db: Db, userId: number): Promise<void> {
+export async function recordLogin(
+  db: Db,
+  userId: number,
+  signIn: SignIn
+): Promise<void> {
   const at = now();
-  await db
-    .update(users)
-    .set({
-      last_login: at,
-      last_active: at,
-      login_count: sql`${users.login_count} + 1`,
-    })
-    .where(eq(users.id, userId));
+  await db.batch([
+    db
+      .update(users)
+      .set({
+        last_login: at,
+        last_active: at,
+        login_count: sql`${users.login_count} + 1`,
+      })
+      .where(eq(users.id, userId)),
+    db.insert(logins).values(loginRow(userId, signIn, at, false)),
+  ]);
 }

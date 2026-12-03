@@ -1,9 +1,10 @@
-import {ENTRY_KINDS} from '@commandsnippets/api-shared';
+import {ENTRY_KINDS, LOGIN_PROVIDERS} from '@commandsnippets/api-shared';
 import {getTableConfig} from 'drizzle-orm/sqlite-core';
 import {describe, expect, it} from 'vitest';
 import {
   adminAuditLog,
   entryReuses,
+  logins,
   syncClock,
   tagClientIds,
   tags,
@@ -62,6 +63,23 @@ describe('schema', () => {
         'target_user_id->users_user set null',
       ],
     });
+  });
+
+  // v2: logins go with their account.
+  it('users_login', () => {
+    expect(config(logins)).toEqual({
+      name: 'users_login',
+      checks: [
+        'users_login_country_length',
+        'users_login_ip_length',
+        'users_login_provider_check',
+        'users_login_user_agent_length',
+      ],
+      indexes: ['users_login_created_idx', 'users_login_user_id_idx'],
+      unique: [],
+      references: ['user_id->users_user cascade'],
+    });
+    expect(logins.provider.enumValues).toEqual([...LOGIN_PROVIDERS]);
   });
 
   it('authtoken_token', () => {

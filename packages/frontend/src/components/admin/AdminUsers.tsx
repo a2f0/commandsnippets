@@ -136,20 +136,29 @@ function useDebouncedSearch(onSearch: (search: string) => void) {
 /**
  * A user's actions menu, from their row's button or a right click. It keeps
  * its user while it closes; the position opens and closes it. Their data
- * opens on their page, read-only; a change is confirmed first.
+ * opens on their page, read-only, and their logins on the Logins tab; a
+ * change is confirmed first.
  */
-function useUserMenu(confirm: (change: PendingChange) => void) {
+function useUserMenu(
+  confirm: (change: PendingChange) => void,
+  viewLogins: (user: AdminUser) => void
+) {
   const [user, setUser] = useState<AdminUser | null>(null);
   const {mouse, close, openAt, onContextMenu} = useContextMenu();
   const onAction = useCallback(
     (target: AdminUser, action: AdminUserAction) => {
-      if (action === 'viewData') {
-        navigate(userPath(target.username));
-      } else {
-        confirm({user: target, action});
+      switch (action) {
+        case 'viewData':
+          navigate(userPath(target.username));
+          return;
+        case 'viewLogins':
+          viewLogins(target);
+          return;
+        default:
+          confirm({user: target, action});
       }
     },
-    [confirm]
+    [confirm, viewLogins]
   );
   return {
     openAt: useCallback(
@@ -209,9 +218,11 @@ interface IProps {
   currentUsername: string | null;
   /** The API said the viewer is not staff (revoked since the page loaded). */
   onForbidden: () => void;
+  /** Shows `user`'s logins. */
+  onViewLogins: (user: AdminUser) => void;
 }
 
-const AdminUsers = ({currentUsername, onForbidden}: IProps) => {
+const AdminUsers = ({currentUsername, onForbidden, onViewLogins}: IProps) => {
   const {t: tCommon} = useTypedTranslation('common');
   const list = useAdminList(INITIAL_QUERY, {
     load: listUsers,
@@ -229,7 +240,7 @@ const AdminUsers = ({currentUsername, onForbidden}: IProps) => {
   );
   const [searchInput, setSearchInput] = useDebouncedSearch(search);
   const change = useUserChange(onForbidden, list.reload);
-  const userMenu = useUserMenu(change.setPending);
+  const userMenu = useUserMenu(change.setPending, onViewLogins);
 
   return (
     <Box id="adminUsers">

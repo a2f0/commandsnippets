@@ -255,17 +255,24 @@ describe.each(['staging', 'production'] as const)('the %s build', mode => {
     expect(page('/privacy/')).toContain('Tearleads, LLC');
     expect(page('/privacy/')).toContain('Do Not Track');
     expect(page('/privacy/')).toContain('Global Privacy Control');
+    // What signing in records, and who sees it.
+    expect(page('/privacy/')).toContain('Sign-in records');
     expect(page('/privacy/')).toContain(
       'https://github.com/a2f0/ct/blob/main/packages/extension/README.md'
     );
   });
 
   test('publishes legal and contact pages with working section links', () => {
+    // Each legal page's last update.
+    const updated: Record<string, string> = {
+      '/privacy/': '2026-12-03',
+      '/terms/': '2026-10-24',
+    };
     for (const path of ['/privacy/', '/terms/', '/contact/']) {
       const html = page(path);
       expect(html).toContain('mailto:support@tearleads.com');
       if (path === '/contact/') continue;
-      expect(html).toContain('<time datetime="2026-10-24">');
+      expect(html).toContain(`<time datetime="${updated[path]}">`);
       const sections = [...html.matchAll(/<h2 id="([^"]+)"/g)].map(
         match => match[1]
       );

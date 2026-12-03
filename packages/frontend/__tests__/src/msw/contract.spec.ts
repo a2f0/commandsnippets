@@ -8,6 +8,7 @@
  */
 import {
   adminAuditLogListDocumentSchema,
+  adminLoginListDocumentSchema,
   adminUserDocumentSchema,
   adminUserListDocumentSchema,
   analyticsDocumentSchema,
@@ -278,6 +279,20 @@ const exchanges: Exchange[] = [
     url: `${API}/admin/audit_log?page%5Bnumber%5D=1`,
     status: 200,
     schema: adminAuditLogListDocumentSchema,
+  },
+  {
+    handler: `GET ${API}/admin/logins`,
+    method: 'GET',
+    url: `${API}/admin/logins?page%5Bnumber%5D=1&page%5Bsize%5D=25`,
+    status: 200,
+    schema: adminLoginListDocumentSchema,
+  },
+  {
+    handler: `GET ${API}/admin/logins`,
+    method: 'GET',
+    url: `${API}/admin/logins?filter%5Buser_id%5D=7`,
+    status: 200,
+    schema: adminLoginListDocumentSchema,
   },
   {
     handler: `GET ${API}/tags`,

@@ -16,7 +16,7 @@ import {now} from '../../src/lib/clock';
 import {OrderedModel} from '../../src/lib/ordered';
 import {searchColumns} from '../../src/lib/search';
 import {tagOrdering} from '../../src/resources/orderings';
-import {createUser} from '../../src/services/users';
+import {createUser, type SignIn} from '../../src/services/users';
 import {db} from './db';
 
 /** The user's active data version, read as the row is written. */
@@ -34,6 +34,14 @@ function defined<T>(value: T | undefined, what: string): T {
 let sequence = 0;
 const next = () => sequence++;
 
+/** The login factories make accounts with: one whose request showed nothing. */
+export const TEST_SIGN_IN: SignIn = {
+  provider: 'github',
+  ip: null,
+  country: null,
+  user_agent: null,
+};
+
 /**
  * UserFactory. New accounts start empty, but the tests ported from Django were
  * written against the example tags and entries its post_save signal gave every
@@ -48,7 +56,8 @@ export async function userFactory(
   const user = await createUser(
     db(),
     overrides.username ?? `user-${n}`,
-    overrides.email ?? `user-${n}@example.com`
+    overrides.email ?? `user-${n}@example.com`,
+    TEST_SIGN_IN
   );
   if (examples) {
     await seedExampleData(user);

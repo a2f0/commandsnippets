@@ -1,7 +1,7 @@
 /**
- * The staff-only admin API (`/api/v1/admin`): `AdminUser` accounts and the
- * `AdminAuditLogEntry` log of changes to them. Their requests are in
- * `requests/admin.ts`.
+ * The staff-only admin API (`/api/v1/admin`): `AdminUser` accounts, the
+ * `AdminAuditLogEntry` log of changes to them, and every `AdminLogin`.
+ * Their requests are in `requests/admin.ts`.
  */
 import * as z from 'zod/mini';
 import {
@@ -11,7 +11,7 @@ import {
   timestampSchema,
   versionSchema,
 } from '../jsonapi/response';
-import {ADMIN_AUDIT_LOG_ENTRY, ADMIN_USER} from './types';
+import {ADMIN_AUDIT_LOG_ENTRY, ADMIN_LOGIN, ADMIN_USER} from './types';
 
 // Users
 
@@ -36,6 +36,13 @@ export const adminUserAttributesSchema = z.object({
   tag_count: countSchema,
   /** The user's active data version (see `User`'s `data_version`). */
   data_version: versionSchema,
+  /**
+   * Where the login that made the account came from: its IP address and
+   * country (ISO 3166-1 alpha-2, as Cloudflare locates it). Null when not
+   * on record, as for accounts made before they were recorded.
+   */
+  registration_ip: z.nullable(z.string()),
+  registration_country: z.nullable(z.string()),
 });
 
 export const adminUserSchema = resourceSchema(
@@ -84,3 +91,40 @@ export type AdminAuditLogEntryAttributes = z.output<
   typeof adminAuditLogEntryAttributesSchema
 >;
 export type AdminAuditLogEntry = z.output<typeof adminAuditLogEntrySchema>;
+
+// Logins
+
+/**
+ * The providers the API logs in with. A login's `provider` is any string, as
+ * an audit entry's `action` is: a client shows one it does not know by its
+ * name.
+ */
+export const LOGIN_PROVIDERS = ['github', 'google'] as const;
+
+export type LoginProvider = (typeof LOGIN_PROVIDERS)[number];
+
+/**
+ * A login, as the request that made it showed it. `signup` marks the login
+ * that made the account. `ip`, `country` (ISO 3166-1 alpha-2, as Cloudflare
+ * locates the address) and `user_agent` (cut to 512 characters) are null
+ * when the request showed none. Logins go with their account, so each names
+ * one there is.
+ */
+export const adminLoginAttributesSchema = z.object({
+  created: timestampSchema,
+  provider: z.string(),
+  signup: z.boolean(),
+  ip: z.nullable(z.string()),
+  country: z.nullable(z.string()),
+  user_agent: z.nullable(z.string()),
+  user_id: resourceIdSchema,
+  username: z.string(),
+});
+
+export const adminLoginSchema = resourceSchema(
+  ADMIN_LOGIN,
+  adminLoginAttributesSchema
+);
+
+export type AdminLoginAttributes = z.output<typeof adminLoginAttributesSchema>;
+export type AdminLogin = z.output<typeof adminLoginSchema>;

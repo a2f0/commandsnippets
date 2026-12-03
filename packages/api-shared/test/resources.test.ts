@@ -6,6 +6,9 @@ import {
   type AdminUserUpdateDocument,
   adminAuditLogListDocumentSchema,
   adminAuditLogListQuerySchema,
+  adminLoginListDocumentSchema,
+  adminLoginListQuerySchema,
+  adminUserDocumentSchema,
   adminUserListQuerySchema,
   adminUserUpdateAttributesSchema,
   DEFAULT_INCLUDES,
@@ -148,6 +151,65 @@ describe('response documents', () => {
             actor_username: 'staff',
             target_user_id: null,
             target_username: 'bob',
+          },
+        },
+      ],
+    });
+    roundTrips(adminUserDocumentSchema, {
+      data: {
+        type: 'AdminUser',
+        id: '3',
+        attributes: {
+          username: 'alice',
+          email: 'alice@example.com',
+          is_staff: false,
+          is_active: true,
+          date_joined: ts,
+          last_login: ts,
+          last_active: ts,
+          login_count: 2,
+          date_updated: ts,
+          date_marked_for_deletion: null,
+          entry_count: 0,
+          tag_count: 0,
+          data_version: 1,
+          registration_ip: '2001:db8::1',
+          registration_country: 'NZ',
+        },
+      },
+    });
+    roundTrips(adminLoginListDocumentSchema, {
+      links,
+      meta,
+      data: [
+        {
+          type: 'AdminLogin',
+          id: '2',
+          attributes: {
+            created: ts,
+            provider: 'google',
+            signup: false,
+            ip: '203.0.113.7',
+            country: 'US',
+            user_agent: 'Mozilla/5.0',
+            user_id: '3',
+            username: 'alice',
+          },
+        },
+        {
+          // A provider added after the client was built still reads, and a
+          // request that showed nothing has nulls.
+          type: 'AdminLogin',
+          id: '1',
+          attributes: {
+            created: ts,
+            provider: 'a_future_provider',
+            signup: true,
+            ip: null,
+            country: null,
+            user_agent: null,
+            user_id: '3',
+            username: 'alice',
           },
         },
       ],
@@ -421,6 +483,7 @@ describe('collection queries', () => {
       textEntryReusedListQuerySchema,
       adminUserListQuerySchema,
       adminAuditLogListQuerySchema,
+      adminLoginListQuerySchema,
     ]) {
       expect(failures(schema, [after])[0]?.message).toBe(
         'page[after] is not supported here.'
@@ -454,6 +517,25 @@ describe('collection queries', () => {
       failures(adminAuditLogListQuerySchema, [['filter[search]', '']])[0]
         ?.message
     ).toBe('filter[search] is not supported here.');
+  });
+
+  test('logins: by user; no sort, search or include', () => {
+    expect(
+      parsed(adminLoginListQuerySchema, [['filter[user_id]', '7']]).filters
+    ).toEqual([{name: 'user_id', value: 7}]);
+    expect(
+      failures(adminLoginListQuerySchema, [['filter[user_id]', 'x']])[0]
+        ?.message
+    ).toBe('Must be a valid integer.');
+    expect(
+      failures(adminLoginListQuerySchema, [['sort', 'created']])[0]?.message
+    ).toBe('invalid sort parameter: created');
+    expect(
+      failures(adminLoginListQuerySchema, [['filter[search]', 'a']])[0]?.message
+    ).toBe('filter[search] is not supported here.');
+    expect(
+      failures(adminLoginListQuerySchema, [['include', 'user']])[0]?.message
+    ).toBe('include is not supported here.');
   });
 });
 

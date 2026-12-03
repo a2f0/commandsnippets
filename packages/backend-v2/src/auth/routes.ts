@@ -1,6 +1,7 @@
 import {
   GITHUB_LOGIN,
   GOOGLE_LOGIN,
+  type LoginProvider,
   loginAttributesSchema,
 } from '@commandsnippets/api-shared';
 import {type Context, Hono} from 'hono';
@@ -12,6 +13,7 @@ import {validateFields} from '../lib/validate';
 import {getOrCreateUser, recordLogin} from '../services/users';
 import {clearAuthCookies, setAuthCookies} from './cookies';
 import {GithubOAuthService, GoogleOAuthService} from './oauth';
+import {requestOrigin} from './requestOrigin';
 
 const unauthorized = (c: Context<AppEnv>) => c.json({errors: []}, 401);
 
@@ -61,21 +63,24 @@ const googleUserSchema = z.object({
 });
 
 /**
- * Log in (or sign up) the user for a verified email and set cookies. A
+ * Log in (or sign up) the user for a verified email through `provider`,
+ * recording the login with where it came from, and set cookies. A
  * deactivated account is refused before anything is recorded or issued.
  */
 async function login(
   c: Context<AppEnv>,
+  provider: LoginProvider,
   username: string,
   email: string
 ): Promise<Response> {
   const db = c.get('db');
-  const {user, created} = await getOrCreateUser(db, username, email);
+  const signIn = {provider, ...requestOrigin(c.req.raw)};
+  const {user, created} = await getOrCreateUser(db, username, email, signIn);
   if (!user.is_active) {
     throw authenticationFailed('This account has been deactivated.');
   }
   if (!created) {
-    await recordLogin(db, user.id);
+    await recordLogin(db, user.id, signIn);
   }
   await setAuthCookies(c, user.id);
   return c.json({});
@@ -128,7 +133,7 @@ authRoutes.post('/api/v1/github-login', async c => {
   if (primary === undefined) {
     return unauthorized(c);
   }
-  return login(c, user.login, primary.email);
+  return login(c, 'github', user.login, primary.email);
 });
 
 /** Web Google OAuth: exchange the authorization code, then read the email. */
@@ -159,5 +164,5 @@ authRoutes.post('/api/v1/google-login', async c => {
   if (email_verified !== true) {
     throw authenticationFailed(unverifiedEmail);
   }
-  return login(c, localPart(email), email);
+  return login(c, 'google', localPart(email), email);
 });

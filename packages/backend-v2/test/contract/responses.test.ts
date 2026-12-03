@@ -6,6 +6,7 @@
  */
 import {
   adminAuditLogListDocumentSchema,
+  adminLoginListDocumentSchema,
   adminUserDocumentSchema,
   adminUserListDocumentSchema,
   backupSchema,
@@ -464,6 +465,15 @@ describe('the admin API', () => {
     await expectDocument(
       adminUserListDocumentSchema,
       await client.get(`/api/v1/admin/users?filter[username]=${alice.username}`)
+    );
+    const logins = await expectDocument(
+      adminLoginListDocumentSchema,
+      await client.get('/api/v1/admin/logins')
+    );
+    expect(logins.data.length).toBeGreaterThan(0);
+    await expectDocument(
+      adminLoginListDocumentSchema,
+      await client.get(`/api/v1/admin/logins?filter[user_id]=${alice.id}`)
     );
   });
 

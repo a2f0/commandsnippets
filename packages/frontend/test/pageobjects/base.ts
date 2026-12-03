@@ -57,6 +57,15 @@ class Base {
   get adminAuditLog(): ReturnType<WebdriverIO.Browser['$']> {
     return $('#adminAuditLog');
   }
+  get adminUserMenuViewLogins(): ReturnType<WebdriverIO.Browser['$']> {
+    return $('#adminUserMenuViewLogins');
+  }
+  get adminLogins(): ReturnType<WebdriverIO.Browser['$']> {
+    return $('#adminLogins');
+  }
+  get adminLoginsShowAll(): ReturnType<WebdriverIO.Browser['$']> {
+    return $('#adminLoginsShowAll');
+  }
 
   // file menu
   get githubAuthButton(): ReturnType<WebdriverIO.Browser['$']> {

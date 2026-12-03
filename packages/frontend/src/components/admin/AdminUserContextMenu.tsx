@@ -13,11 +13,15 @@ export type AdminUserChange =
   | 'markForDeletion'
   | 'unmarkForDeletion';
 
-/** A change, or reading the user's data (read-only, on their page). */
-export type AdminUserAction = 'viewData' | AdminUserChange;
+/**
+ * A change, reading the user's data (read-only, on their page), or their
+ * logins (on the Logins tab).
+ */
+export type AdminUserAction = 'viewData' | 'viewLogins' | AdminUserChange;
 
 const MENU_ITEM_IDS: Record<AdminUserAction, string> = {
   viewData: 'adminUserMenuViewData',
+  viewLogins: 'adminUserMenuViewLogins',
   deactivate: 'adminUserMenuDeactivate',
   reactivate: 'adminUserMenuReactivate',
   markForDeletion: 'adminUserMenuMarkForDeletion',
@@ -25,16 +29,17 @@ const MENU_ITEM_IDS: Record<AdminUserAction, string> = {
 };
 
 /**
- * What staff can do with `user`: read their data, and change the account.
- * An account marked for deletion stays deactivated, so it can only be
- * unmarked.
+ * What staff can do with `user`: read their data and logins, and change the
+ * account. An account marked for deletion stays deactivated, so it can only
+ * be unmarked.
  */
 function actionsFor(user: AdminUser): AdminUserAction[] {
   if (user.dateMarkedForDeletion !== null) {
-    return ['viewData', 'unmarkForDeletion'];
+    return ['viewData', 'viewLogins', 'unmarkForDeletion'];
   }
   return [
     'viewData',
+    'viewLogins',
     user.isActive ? 'deactivate' : 'reactivate',
     'markForDeletion',
   ];

@@ -91,6 +91,8 @@ const resource = (user: MockAdminUser): AdminUser => ({
     entry_count: 12,
     tag_count: 3,
     data_version: 1,
+    registration_ip: user.registration_ip,
+    registration_country: user.registration_country,
   },
 });
 
@@ -132,6 +134,8 @@ const addUser = (id: string, username: string, is_active = true) =>
     is_staff: false,
     is_active,
     date_marked_for_deletion: null,
+    registration_ip: null,
+    registration_country: null,
   });
 
 const usersTable = () => screen.findByRole('table', {name: 'Users'});
@@ -260,6 +264,7 @@ describe('AdminPage', () => {
 
     expect(await openMenu('7')).toEqual([
       'View data',
+      'View logins',
       'Deactivate',
       'Mark for deletion',
     ]);
@@ -277,6 +282,7 @@ describe('AdminPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await openMenu('7')).toEqual([
       'View data',
+      'View logins',
       'Reactivate',
       'Mark for deletion',
     ]);
@@ -291,6 +297,7 @@ describe('AdminPage', () => {
     const items = await screen.findAllByRole('menuitem');
     expect(items.map(item => item.textContent)).toEqual([
       'View data',
+      'View logins',
       'Deactivate',
       'Mark for deletion',
     ]);
@@ -325,7 +332,11 @@ describe('AdminPage', () => {
     ]);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     // A marked account stays deactivated: it can only be unmarked.
-    expect(await openMenu('7')).toEqual(['View data', 'Unmark for deletion']);
+    expect(await openMenu('7')).toEqual([
+      'View data',
+      'View logins',
+      'Unmark for deletion',
+    ]);
   });
 
   it('unmarks a user, who stays deactivated', async () => {
@@ -583,6 +594,19 @@ describe('AdminPage', () => {
     });
     await work.finish();
     expect(work.syncAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows where each account was made from, when it is on record', async () => {
+    await renderAppAt('/admin', {act: true});
+    await usersTable();
+
+    expect(
+      within(row('7')).getByRole('cell', {name: '203.0.113.7 · NZ'})
+    ).toBeInTheDocument();
+    // The test user's account was made before it was recorded.
+    expect(
+      within(row('1')).getByRole('cell', {name: 'Unknown'})
+    ).toBeInTheDocument();
   });
 
   it("opens a user's data, read-only, on their page", async () => {

@@ -6,6 +6,7 @@
  */
 import type {
   AdminAuditAction,
+  AdminLogin,
   Tag,
   TagListDocument,
   TagTextEntry,
@@ -288,6 +289,8 @@ export interface MockAdminUser {
   is_staff: boolean;
   is_active: boolean;
   date_marked_for_deletion: string | null;
+  registration_ip: string | null;
+  registration_country: string | null;
 }
 
 export interface MockAuditEntry {
@@ -305,6 +308,9 @@ export const originalAdminUsers: MockAdminUser[] = [
     is_staff: true,
     is_active: true,
     date_marked_for_deletion: null,
+    // Made before logins were recorded.
+    registration_ip: null,
+    registration_country: null,
   },
   {
     id: '7',
@@ -313,5 +319,57 @@ export const originalAdminUsers: MockAdminUser[] = [
     is_staff: false,
     is_active: true,
     date_marked_for_deletion: null,
+    registration_ip: '203.0.113.7',
+    registration_country: 'NZ',
+  },
+];
+
+/**
+ * The logins, newest first: Alice's signup and a later login, and one of the
+ * test user's.
+ */
+export const adminLogins: AdminLogin[] = [
+  {
+    type: 'AdminLogin',
+    id: '3',
+    attributes: {
+      created: '2026-09-01T00:00:00.000000',
+      provider: 'google',
+      signup: false,
+      ip: '2001:db8::7',
+      country: 'US',
+      user_agent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140.0 Safari/537.36',
+      user_id: '7',
+      username: 'alice',
+    },
+  },
+  {
+    type: 'AdminLogin',
+    id: '2',
+    attributes: {
+      created: '2026-08-15T09:30:00.000000',
+      provider: 'github',
+      signup: false,
+      ip: null,
+      country: null,
+      user_agent: null,
+      user_id: '1',
+      username: 'test',
+    },
+  },
+  {
+    type: 'AdminLogin',
+    id: '1',
+    attributes: {
+      created: '2026-01-02T03:04:05.000000',
+      provider: 'github',
+      signup: true,
+      ip: '203.0.113.7',
+      country: 'NZ',
+      user_agent: 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Firefox/140.0',
+      user_id: '7',
+      username: 'alice',
+    },
   },
 ];

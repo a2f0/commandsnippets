@@ -162,7 +162,8 @@ const query: TextEntryListParams = {
 
 Each collection has one (`TagListParams`, `TextEntryListParams`,
 `TagTextEntryListParams`, `TextEntryReusedListParams`,
-`AdminUserListParams`, `AdminAuditLogListParams`), derived by `ListParams`
+`AdminUserListParams`, `AdminAuditLogListParams`,
+`AdminLoginListParams`), derived by `ListParams`
 from the spec its query schema is built from, so the two cannot drift:
 `filter[...]` for each filter (named with `.`), its value the type the filter
 parses it into (`number` for `filter[tag_count]`); `sort`, a comma-separated

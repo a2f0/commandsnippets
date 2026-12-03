@@ -2,7 +2,13 @@ import {eq} from 'drizzle-orm';
 import {describe, expect, it} from 'vitest';
 import {users} from '../../src/db/schema';
 import {createUser} from '../../src/services/users';
-import {ApiClient, db, raceBeforeStatement, tokenFor} from '../helpers';
+import {
+  ApiClient,
+  db,
+  raceBeforeStatement,
+  TEST_SIGN_IN,
+  tokenFor,
+} from '../helpers';
 import {
   googlePayload,
   googleRoutes,
@@ -19,7 +25,9 @@ describe('concurrent first logins', () => {
     const bindings = raceBeforeStatement(
       /^\s*insert into "users_user"/i,
       async () => {
-        competitor = (await createUser(db(), 'google_user', email)).id;
+        competitor = (
+          await createUser(db(), 'google_user', email, TEST_SIGN_IN)
+        ).id;
       }
     );
     mockFetch(googleRoutes(email));
