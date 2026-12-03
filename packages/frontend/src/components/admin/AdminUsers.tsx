@@ -4,7 +4,6 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {useContextMenu} from '../../hooks/useContextMenu';
 import {useTypedTranslation} from '../../i18n/hooks';
 import {
-  AdminApiError,
   AdminForbiddenError,
   type AdminUser,
   type AdminUserSortField,
@@ -27,7 +26,7 @@ import {
 } from './AdminUserContextMenu';
 import {AdminUsersTable} from './AdminUsersTable';
 import {AdminUsersToolbar} from './AdminUsersToolbar';
-import {useAdminList} from './useAdminList';
+import {pageGone, useAdminList} from './useAdminList';
 
 const PAGE_SIZES = [25, 50, 100];
 const SEARCH_DELAY_MS = 300;
@@ -40,12 +39,6 @@ const INITIAL_QUERY: AdminUsersQuery = {
   page: 1,
   pageSize: PAGE_SIZES[0] ?? 25,
 };
-
-/** The page before, when a change emptied the last one. */
-const pageGone = (error: unknown, query: AdminUsersQuery) =>
-  error instanceof AdminApiError && error.status === 404 && query.page > 1
-    ? {...query, page: query.page - 1}
-    : null;
 
 /** Deactivating and marking for deletion both end the user's sessions. */
 function applyAction(user: AdminUser, action: AdminUserChange) {
@@ -136,20 +129,29 @@ function useDebouncedSearch(onSearch: (search: string) => void) {
 /**
  * A user's actions menu, from their row's button or a right click. It keeps
  * its user while it closes; the position opens and closes it. Their data
- * opens on their page, read-only; a change is confirmed first.
+ * opens on their page, read-only, and their logins on the Logins tab; a
+ * change is confirmed first.
  */
-function useUserMenu(confirm: (change: PendingChange) => void) {
+function useUserMenu(
+  confirm: (change: PendingChange) => void,
+  viewLogins: (user: AdminUser) => void
+) {
   const [user, setUser] = useState<AdminUser | null>(null);
   const {mouse, close, openAt, onContextMenu} = useContextMenu();
   const onAction = useCallback(
     (target: AdminUser, action: AdminUserAction) => {
-      if (action === 'viewData') {
-        navigate(userPath(target.username));
-      } else {
-        confirm({user: target, action});
+      switch (action) {
+        case 'viewData':
+          navigate(userPath(target.username));
+          return;
+        case 'viewLogins':
+          viewLogins(target);
+          return;
+        default:
+          confirm({user: target, action});
       }
     },
-    [confirm]
+    [confirm, viewLogins]
   );
   return {
     openAt: useCallback(
@@ -209,9 +211,11 @@ interface IProps {
   currentUsername: string | null;
   /** The API said the viewer is not staff (revoked since the page loaded). */
   onForbidden: () => void;
+  /** Shows `user`'s logins. */
+  onViewLogins: (user: AdminUser) => void;
 }
 
-const AdminUsers = ({currentUsername, onForbidden}: IProps) => {
+const AdminUsers = ({currentUsername, onForbidden, onViewLogins}: IProps) => {
   const {t: tCommon} = useTypedTranslation('common');
   const list = useAdminList(INITIAL_QUERY, {
     load: listUsers,
@@ -229,7 +233,7 @@ const AdminUsers = ({currentUsername, onForbidden}: IProps) => {
   );
   const [searchInput, setSearchInput] = useDebouncedSearch(search);
   const change = useUserChange(onForbidden, list.reload);
-  const userMenu = useUserMenu(change.setPending);
+  const userMenu = useUserMenu(change.setPending, onViewLogins);
 
   return (
     <Box id="adminUsers">

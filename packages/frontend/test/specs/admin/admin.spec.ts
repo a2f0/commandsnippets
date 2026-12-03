@@ -1,6 +1,43 @@
 import {BasePage} from '../../pageobjects/base';
 
 describe('Admin page', () => {
+  it("shows a user's logins from their menu, then everyone's", async () => {
+    await BasePage.signIn('admin');
+    // Where the account was made from.
+    await expect(BasePage.adminUserRow('7')).toHaveText(
+      expect.stringContaining('203.0.113.7 · NZ')
+    );
+
+    await BasePage.adminUserMenuButton('7').waitAndLeftClick();
+    await BasePage.adminUserMenuViewLogins.waitAndLeftClick();
+    await expect(BasePage.adminLogins).toHaveText(
+      expect.stringContaining('Logins of alice')
+    );
+    await expect(BasePage.adminLogins).toHaveText(
+      expect.stringContaining('2001:db8::7')
+    );
+    await browser.toBeRequestedTimes(
+      'GET',
+      'http://localhost:9001/api/v1/admin/logins?page%5Bnumber%5D=1&page%5Bsize%5D=25&filter%5Buser_id%5D=7',
+      1
+    );
+
+    await BasePage.adminLoginsShowAll.waitAndLeftClick();
+    await browser.toBeRequestedTimes(
+      'GET',
+      'http://localhost:9001/api/v1/admin/logins?page%5Bnumber%5D=1&page%5Bsize%5D=25',
+      1
+    );
+    await expect(BasePage.adminLogins).not.toHaveText(
+      expect.stringContaining('Logins of alice')
+    );
+    await expect(BasePage.adminLogins).toHaveText(
+      expect.stringContaining('New account')
+    );
+
+    expect(browser.currentTestErrors).toHaveLength(0);
+  });
+
   it('lets staff deactivate and mark a user from its menu, and see it in the audit log', async () => {
     await BasePage.signIn('admin');
 

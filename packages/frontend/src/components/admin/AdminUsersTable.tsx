@@ -32,6 +32,7 @@ const COLUMNS: Column[] = [
   {label: 'columnLogins', sort: 'login_count', numeric: true},
   {label: 'columnEntries', sort: 'entry_count', numeric: true},
   {label: 'columnTags', sort: 'tag_count', numeric: true},
+  {label: 'columnSignedUpFrom', sort: null, numeric: false},
   {label: 'columnStatus', sort: null, numeric: false},
 ];
 

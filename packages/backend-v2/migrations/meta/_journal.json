@@ -176,6 +176,13 @@
       "when": 1795706667127,
       "tag": "0024_entry_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1796331659113,
+      "tag": "0025_login_activity",
+      "breakpoints": true
     }
   ]
 }

@@ -1,15 +1,18 @@
 /**
  * The admin API, for staff (`users.is_staff`) only: list and inspect users,
  * read their data (read-only), deactivate or reactivate accounts, mark them
- * for deletion (or unmark them), and read the audit log of those changes.
+ * for deletion (or unmark them), read the audit log of those changes, and
+ * read every login, with where it came from.
  * Nothing here can grant staff; that stays a database change, and nothing
  * here writes a user's data: staff change only their own, through the same
  * owner-only routes as everyone.
  */
 import {
   ADMIN_AUDIT_LOG_ENTRY,
+  ADMIN_LOGIN,
   ADMIN_USER,
   adminAuditLogListQuerySchema,
+  adminLoginListQuerySchema,
   adminUserListQuerySchema,
   adminUserUpdateAttributesSchema,
   CODES,
@@ -21,6 +24,8 @@ import type {Db} from '../db/client';
 import {
   type AdminAuditLogEntry,
   adminAuditLog,
+  type Login,
+  logins,
   type User,
   users,
 } from '../db/schema';
@@ -94,6 +99,8 @@ function renderUser(row: AdminUserRow): ResourceObject {
       entry_count: row.entry_count,
       tag_count: row.tag_count,
       data_version: row.active_version,
+      registration_ip: row.registration_ip,
+      registration_country: row.registration_country,
     },
   };
 }
@@ -295,4 +302,57 @@ adminRoutes.get('/audit_log', async c => {
         .offset(offset),
   });
   return jsonApi(c, listDocument(rows.map(renderAuditEntry), [], pagination));
+});
+
+// ---------------------------------------------------------------------------
+// Logins
+// ---------------------------------------------------------------------------
+
+function renderLogin({
+  login,
+  username,
+}: {
+  login: Login;
+  username: string;
+}): ResourceObject {
+  return {
+    type: ADMIN_LOGIN,
+    id: String(login.id),
+    attributes: {
+      created: isoformat(login.created),
+      provider: login.provider,
+      signup: login.signup,
+      ip: login.ip,
+      country: login.country,
+      user_agent: login.user_agent,
+      user_id: String(login.user_id),
+      username,
+    },
+  };
+}
+
+/**
+ * Every login (`filter[user_id]`: one account's), newest first, always:
+ * nothing is sortable. A login goes with its account, so the join keeps
+ * every row.
+ */
+adminRoutes.get('/logins', async c => {
+  const db = c.get('db');
+  const {rows, pagination} = await listPage(c, {
+    query: adminLoginListQuerySchema,
+    filters: {user_id: value => eq(logins.user_id, value)},
+    ordering: {},
+    where: query => and(...query.filters),
+    table: logins,
+    fetch: ({where, limit, offset}) =>
+      db
+        .select({login: logins, username: users.username})
+        .from(logins)
+        .innerJoin(users, eq(users.id, logins.user_id))
+        .where(where)
+        .orderBy(desc(logins.created), desc(logins.id))
+        .limit(limit)
+        .offset(offset),
+  });
+  return jsonApi(c, listDocument(rows.map(renderLogin), [], pagination));
 });

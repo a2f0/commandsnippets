@@ -1,6 +1,6 @@
 /**
- * The admin API's requests (`/api/v1/admin`). Neither collection has
- * relationships, so both refuse `include`.
+ * The admin API's requests (`/api/v1/admin`). No collection has
+ * relationships, so each refuses `include`.
  */
 import * as z from 'zod/mini';
 import {booleanField} from '../../fields';
@@ -113,3 +113,24 @@ export type AdminAuditLogListQuery = z.output<
 >;
 /** `GET /api/v1/admin/audit_log`'s query parameters, as a client sends them. */
 export type AdminAuditLogListParams = ListParams<typeof adminAuditLogListQuery>;
+
+// Logins
+
+/**
+ * The collection's query, which `adminLoginListQuerySchema` validates and
+ * `AdminLoginListParams` types. Newest first, always: nothing is sortable,
+ * and there is no search. `filter[user_id]`: one account's logins.
+ */
+const adminLoginListQuery = {
+  filters: {user_id: pkFilter},
+  sort: [],
+  search: 'refused',
+  include: 'refused',
+  cursor: 'refused',
+} as const;
+
+export const adminLoginListQuerySchema = listQuerySchema(adminLoginListQuery);
+
+export type AdminLoginListQuery = z.output<typeof adminLoginListQuerySchema>;
+/** `GET /api/v1/admin/logins`'s query parameters, as a client sends them. */
+export type AdminLoginListParams = ListParams<typeof adminLoginListQuery>;

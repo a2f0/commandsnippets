@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import RESERVED_USERNAMES from '../../src/services/reserved-usernames.json';
 import {createUser, isReservedUsername} from '../../src/services/users';
-import {ApiClient, db, userByUsername} from '../helpers';
+import {ApiClient, db, TEST_SIGN_IN, userByUsername} from '../helpers';
 import {googlePayload, googleRoutes, mockFetch} from '../support/auth';
 
 // v2: usernames are the web app's first path segment, so its own top-level
@@ -23,10 +23,15 @@ describe('ReservedUsernames', () => {
       ['Admin', 'b@example.com'],
       ['oauth', 'c@example.com'],
     ] as const) {
-      const user = await createUser(db(), name, email);
+      const user = await createUser(db(), name, email, TEST_SIGN_IN);
       expect(user.username).toMatch(new RegExp(`^${name}-\\d$`));
     }
-    const user = await createUser(db(), 'administrator', 'd@example.com');
+    const user = await createUser(
+      db(),
+      'administrator',
+      'd@example.com',
+      TEST_SIGN_IN
+    );
     expect(user.username).toBe('administrator');
   });
 

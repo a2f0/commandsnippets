@@ -7,46 +7,81 @@ import {
   Tabs,
   Typography,
 } from '@mui/material';
-import React, {useState} from 'react';
+import React, {useCallback, useState} from 'react';
 import {AppHeader} from '../components/AppHeader';
 import {AdminAuditLog} from '../components/admin/AdminAuditLog';
+import {
+  AdminLogins,
+  type AdminLoginsUser,
+} from '../components/admin/AdminLogins';
 import {AdminUsers} from '../components/admin/AdminUsers';
 import {useStaffAccess} from '../components/admin/useStaffAccess';
 import {useTypedTranslation} from '../i18n/hooks';
 
-type AdminTab = 'users' | 'auditLog';
+/** The tab shown, and the logins tab's account (null: everyone's). */
+type AdminView =
+  | {tab: 'users'}
+  | {tab: 'auditLog'}
+  | {tab: 'logins'; user: AdminLoginsUser | null};
 
-/** The users and the audit log, a tab each. */
+type AdminTab = AdminView['tab'];
+
+/** A tab as chosen from the tab bar: the logins tab shows everyone's. */
+const viewOf = (tab: AdminTab): AdminView =>
+  tab === 'logins' ? {tab, user: null} : {tab};
+
+/** The users, the audit log and the logins, a tab each. */
 const AdminTabs = ({
-  tab,
-  setTab,
+  view,
+  setView,
   loggedInUser,
   forbid,
 }: {
-  tab: AdminTab;
-  setTab: (tab: AdminTab) => void;
+  view: AdminView;
+  setView: (view: AdminView) => void;
   loggedInUser: string | null;
   forbid: () => void;
 }) => {
   const {t} = useTypedTranslation('admin');
+  const viewLogins = useCallback(
+    (user: AdminLoginsUser) =>
+      setView({tab: 'logins', user: {id: user.id, username: user.username}}),
+    [setView]
+  );
+  const showAllLogins = useCallback(
+    () => setView({tab: 'logins', user: null}),
+    [setView]
+  );
   return (
     <>
       <Tabs
-        value={tab}
-        onChange={(_event, value: AdminTab) => setTab(value)}
+        value={view.tab}
+        onChange={(_event, value: AdminTab) => setView(viewOf(value))}
         sx={{mb: 2}}
       >
         <Tab id="adminUsersTab" value="users" label={t('usersTab')} />
         <Tab id="adminAuditLogTab" value="auditLog" label={t('auditLogTab')} />
+        <Tab id="adminLoginsTab" value="logins" label={t('loginsTab')} />
       </Tabs>
-      {tab === 'users' ? (
+      {view.tab === 'users' && (
         <AdminUsers
           key={loggedInUser}
           currentUsername={loggedInUser}
           onForbidden={forbid}
+          onViewLogins={viewLogins}
         />
-      ) : (
+      )}
+      {view.tab === 'auditLog' && (
         <AdminAuditLog key={loggedInUser} onForbidden={forbid} />
+      )}
+      {view.tab === 'logins' && (
+        <AdminLogins
+          // A new account (or the viewer's) loads its own first page.
+          key={`${loggedInUser}:${view.user?.id ?? ''}`}
+          user={view.user}
+          onShowAll={showAllLogins}
+          onForbidden={forbid}
+        />
       )}
     </>
   );
@@ -57,7 +92,7 @@ const AdminPage = () => {
   const {t} = useTypedTranslation('admin');
   const {t: tCommon} = useTypedTranslation('common');
   const {access, loggedInUser, retry, forbid} = useStaffAccess();
-  const [tab, setTab] = useState<AdminTab>('users');
+  const [view, setView] = useState<AdminView>({tab: 'users'});
 
   return (
     <Box sx={{display: 'flex', flexDirection: 'column', minHeight: '100vh'}}>
@@ -92,8 +127,8 @@ const AdminPage = () => {
         )}
         {access === 'staff' && (
           <AdminTabs
-            tab={tab}
-            setTab={setTab}
+            view={view}
+            setView={setView}
             loggedInUser={loggedInUser}
             forbid={forbid}
           />

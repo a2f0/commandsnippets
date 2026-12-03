@@ -1,7 +1,7 @@
 # Translations
 
 The app's text is translated with react-i18next, in English (`en`, the
-default and fallback) and Spanish (`es`).
+default and fallback), Spanish (`es`) and Vietnamese (`vi`).
 
 ## Files
 
@@ -15,7 +15,10 @@ default and fallback) and Spanish (`es`).
   `entries`, `admin`, `analytics`). Its shape is the type of every language
   (`I18NextTranslations` in `translations/types.ts`), and its namespaces are
   the ones i18next loads.
-- `translations/es.ts` - Spanish, typed `I18NextTranslations`.
+- `translations/es.ts` - Spanish, and `translations/vi.ts` - Vietnamese,
+  each typed `I18NextTranslations`. Vietnamese has one plural form
+  (`other`): i18next reads only its `_other` keys, and each `_one` key
+  repeats that text to fit the shared type.
 
 ## Usage
 

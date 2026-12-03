@@ -13,6 +13,7 @@ import {
   adminSyncApi,
   getStaffStatus,
   listAuditLog,
+  listLogins,
   listUsers,
   setUserActive,
   setUserMarkedForDeletion,
@@ -44,6 +45,8 @@ const userResource = (overrides: Record<string, unknown> = {}) => ({
     entry_count: 5,
     tag_count: 2,
     data_version: 1,
+    registration_ip: '203.0.113.7',
+    registration_country: 'NZ',
     ...overrides,
   },
 });
@@ -135,6 +138,8 @@ describe('adminApi', () => {
           entryCount: 5,
           tagCount: 2,
           dataVersion: 1,
+          registrationIp: '203.0.113.7',
+          registrationCountry: 'NZ',
         },
       ],
       page: 1,
@@ -334,6 +339,50 @@ describe('adminApi', () => {
         targetUsername: 'alice',
       },
     ]);
+  });
+
+  it("lists logins, everyone's or one account's", async () => {
+    const login = {
+      type: 'AdminLogin',
+      id: '4',
+      attributes: {
+        created: '2026-09-28T12:00:00.000000',
+        provider: 'google',
+        signup: true,
+        ip: '2001:db8::1',
+        country: 'US',
+        user_agent: 'Firefox',
+        user_id: '7',
+        username: 'alice',
+      },
+    };
+    const fetchSpy = reply(200, page([login]));
+
+    const result = await listLogins({userId: '7', page: 2, pageSize: 25});
+
+    expect(new URL(requestOf(fetchSpy).url).search).toBe(
+      '?page%5Bnumber%5D=2&page%5Bsize%5D=25&filter%5Buser_id%5D=7'
+    );
+    expect(result.items).toEqual([
+      {
+        id: '4',
+        created: '2026-09-28T12:00:00.000000',
+        provider: 'google',
+        signup: true,
+        ip: '2001:db8::1',
+        country: 'US',
+        userAgent: 'Firefox',
+        userId: '7',
+        username: 'alice',
+      },
+    ]);
+
+    fetchSpy.mockClear();
+    fetchSpy.mockResolvedValue(new Response(JSON.stringify(page([]))));
+    await listLogins({userId: null, page: 1, pageSize: 25});
+    expect(new URL(requestOf(fetchSpy).url).search).toBe(
+      '?page%5Bnumber%5D=1&page%5Bsize%5D=25'
+    );
   });
 
   it('turns permission_denied into AdminForbiddenError without logging out', async () => {

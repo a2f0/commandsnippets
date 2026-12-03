@@ -30,6 +30,7 @@ describe('AdminApi access', () => {
     ['GET', '/api/v1/admin/users/1'],
     ['PATCH', '/api/v1/admin/users/1'],
     ['GET', '/api/v1/admin/audit_log'],
+    ['GET', '/api/v1/admin/logins'],
     ['GET', '/api/v1/admin/users/1/tags'],
     ['GET', '/api/v1/admin/users/1/entries'],
     ['GET', '/api/v1/admin/users/1/tags_entries'],
@@ -117,6 +118,9 @@ describe('AdminApi users', () => {
       entry_count: 1,
       tag_count: 1,
       data_version: 1,
+      // The factory's signup showed no origin.
+      registration_ip: null,
+      registration_country: null,
     });
     expect(body.data[0].attributes.is_staff).toBe(true);
   });

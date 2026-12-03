@@ -464,7 +464,8 @@ writing its type by hand.
   `useDraggedRows`) and `errorBoundary/`. Components shared by several
   features (`AppHeader`, `ContextMenu`, `DetailPage`, `LanguageSwitcher`,
   `SimpleDialog`, `UserProfileCircle`) sit at the root of `src/components/`.
-  `admin/useAdminList` loads a page of an admin list (users, audit log).
+  `admin/useAdminList` loads a page of an admin list (users, audit log,
+  logins).
 - **Menu bar**: `src/menu/MenuBar.tsx` renders its buttons from a table
   (`MENUS`: each menu's button and drop-down ids) with `MenuBarButton`, and
   keeps which one is open; each menu is in `src/menu/<name>/` (most with
@@ -634,8 +635,8 @@ per-row work multiplies (the HUD's Analytics tab times it).
   stale completions and retained forbidden callbacks. Accepted staff-flag and
   session-reset effects also check the live user and publish before paint.
   Idle and expired states keep the loading view until navigation takes over.
-  The selected tab is an independent display preference, not part of access
-  checking.
+  The selected tab (with the Logins tab's account, set by a user's View
+  logins) is an independent display preference, not part of access checking.
 
 ## Testing Setup
 

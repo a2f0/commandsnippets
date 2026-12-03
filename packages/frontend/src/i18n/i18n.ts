@@ -2,15 +2,15 @@ import i18n from 'i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 import {initReactI18next} from 'react-i18next';
 
-import {en, es} from './translations';
+import {en, es, vi} from './translations';
 
-export const supportedLanguages = ['en', 'es'] as const;
+export const supportedLanguages = ['en', 'es', 'vi'] as const;
 
 i18n
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
-    resources: {en, es},
+    resources: {en, es, vi},
     fallbackLng: 'en',
     // React escapes what it renders.
     interpolation: {escapeValue: false},

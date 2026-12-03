@@ -434,7 +434,9 @@ An admin API replaces Django admin. `/api/v1/admin` is for `is_staff` users
 only (403 for everyone else):
 
 - `GET /users` lists every account, with the live entry and tag counts of
-  its active data version.
+  its active data version, and where it was made from
+  (`registration_ip`, `registration_country`; null for accounts made before
+  they were recorded).
   Filters: `filter[is_active]`, `filter[is_staff]`, `filter[username]`
   (exactly), and `filter[search]` (username or email). Sorts: `username`,
   `email`, `date_joined`, `last_login`, `last_active`, `login_count`,
@@ -455,6 +457,13 @@ only (403 for everyone else):
   that raced another change is refused (409 `conflict`) and can be retried.
 - `GET /audit_log` lists these changes, newest first
   (`filter[target_user_id]`).
+- `GET /logins` lists every login since they were recorded (`users_login`),
+  newest first (`filter[user_id]`): its provider, whether it made the account
+  (`signup`), and the request's IP address (`CF-Connecting-IP`), country
+  (`request.cf.country`) and User-Agent (cut to 512 characters), each null
+  when the request showed none (`src/auth/requestOrigin.ts`). The API is
+  served only through Cloudflare, which sets that header; `X-Forwarded-For`
+  is never read. Logins go with their account.
 
 Nothing in the API grants staff; see [Operations](#operations).
 `GET /api/v1/user` reports the requester's own `is_staff`, which the web app

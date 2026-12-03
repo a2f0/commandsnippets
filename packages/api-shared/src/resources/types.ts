@@ -15,6 +15,7 @@ export const ADMIN_USER = 'AdminUser';
 export const DATA_VERSION = 'DataVersion';
 export const DATA_OWNER = 'DataOwner';
 export const ADMIN_AUDIT_LOG_ENTRY = 'AdminAuditLogEntry';
+export const ADMIN_LOGIN = 'AdminLogin';
 
 /** Login request documents; nothing is ever rendered with these types. */
 export const GITHUB_LOGIN = 'GithubLogin';

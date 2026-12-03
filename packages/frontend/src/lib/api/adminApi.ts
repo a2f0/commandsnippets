@@ -1,7 +1,8 @@
 /**
  * The staff-only admin API (backend-v2 `src/resources/admin.ts`), whose
- * responses are parsed with api-shared's document schemas: the accounts and
- * the audit log, and other users' data, read-only (`adminSyncApi`).
+ * responses are parsed with api-shared's document schemas: the accounts, the
+ * audit log and the logins, and other users' data, read-only
+ * (`adminSyncApi`).
  *
  * It calls `fetchApi` rather than `fetchWithAuth`, so the admin page can tell a
  * user who is not staff from one whose session is gone, but it signs out by
@@ -29,6 +30,7 @@ import {
 } from '@commandsnippets/api-shared/messages';
 import type {
   AdminAuditLogListParams,
+  AdminLoginListParams,
   AdminUserListParams,
   AdminUserSortField,
   AdminUserUpdateAttributes,
@@ -36,8 +38,10 @@ import type {
 } from '@commandsnippets/api-shared/requests';
 import {
   type AdminAuditLogEntry,
+  type AdminLogin as AdminLoginResource,
   type AdminUser as AdminUserResource,
   adminAuditLogListDocumentSchema,
+  adminLoginListDocumentSchema,
   adminUserDocumentSchema,
   adminUserListDocumentSchema,
   userDocumentSchema,
@@ -72,6 +76,12 @@ export interface AdminUser {
   tagCount: number;
   /** Their active data version: the one the counts and their data are of. */
   dataVersion: number;
+  /**
+   * Where the login that made the account came from: its IP address and
+   * country code; null when not on record (accounts made before it was).
+   */
+  registrationIp: string | null;
+  registrationCountry: string | null;
 }
 
 export interface AdminAuditEntry {
@@ -81,6 +91,29 @@ export interface AdminAuditEntry {
   action: string;
   actorUsername: string;
   targetUsername: string;
+}
+
+export interface AdminLogin {
+  id: string;
+  created: string;
+  /** One of api-shared's `LOGIN_PROVIDERS`, or a newer one. */
+  provider: string;
+  /** The login that made the account. */
+  signup: boolean;
+  ip: string | null;
+  /** ISO 3166-1 alpha-2, as Cloudflare located the address. */
+  country: string | null;
+  userAgent: string | null;
+  userId: string;
+  username: string;
+}
+
+/** A page of logins, of one account's (`userId`) or everyone's (null). */
+export interface AdminLoginsQuery {
+  userId: string | null;
+  /** 1-based. */
+  page: number;
+  pageSize: number;
 }
 
 export interface AdminPage<T> {
@@ -149,6 +182,22 @@ function toUser({id, attributes}: AdminUserResource): AdminUser {
     entryCount: attributes.entry_count,
     tagCount: attributes.tag_count,
     dataVersion: attributes.data_version,
+    registrationIp: attributes.registration_ip,
+    registrationCountry: attributes.registration_country,
+  };
+}
+
+function toLogin({id, attributes}: AdminLoginResource): AdminLogin {
+  return {
+    id,
+    created: attributes.created,
+    provider: attributes.provider,
+    signup: attributes.signup,
+    ip: attributes.ip,
+    country: attributes.country,
+    userAgent: attributes.user_agent,
+    userId: attributes.user_id,
+    username: attributes.username,
   };
 }
 
@@ -369,5 +418,26 @@ export async function listAuditLog(
   return toPage(
     parseBody(adminAuditLogListDocumentSchema, body, invalidAdminResponse),
     toAuditEntry
+  );
+}
+
+/** Logins, newest first: everyone's, or one account's. */
+export async function listLogins(
+  query: AdminLoginsQuery,
+  signal?: AbortSignal
+): Promise<AdminPage<AdminLogin>> {
+  const params: AdminLoginListParams = {
+    'page[number]': query.page,
+    'page[size]': query.pageSize,
+    ...(query.userId === null ? {} : {'filter[user_id]': Number(query.userId)}),
+  };
+  const init: RequestInit = signal === undefined ? {} : {signal};
+  const body = await adminFetch(
+    urlWithQuery(`${ADMIN_URL}/logins`, params),
+    init
+  );
+  return toPage(
+    parseBody(adminLoginListDocumentSchema, body, invalidAdminResponse),
+    toLogin
   );
 }

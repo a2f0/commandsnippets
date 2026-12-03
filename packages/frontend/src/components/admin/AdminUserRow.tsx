@@ -16,6 +16,14 @@ interface IProps {
   onContextMenu: (user: AdminUser, event: React.MouseEvent) => void;
 }
 
+/** Where the account was made from: its IP address and country code. */
+const signedUpFrom = (user: AdminUser, unknown: string) =>
+  user.registrationIp === null
+    ? unknown
+    : [user.registrationIp, user.registrationCountry]
+        .filter(part => part !== null)
+        .join(' · ');
+
 const StatusChip = ({user}: {user: AdminUser}) => {
   const {t} = useTypedTranslation('admin');
   if (user.dateMarkedForDeletion !== null) {
@@ -69,6 +77,7 @@ export const AdminUserRow = ({
       <TableCell align="right">{user.loginCount}</TableCell>
       <TableCell align="right">{user.entryCount}</TableCell>
       <TableCell align="right">{user.tagCount}</TableCell>
+      <TableCell>{signedUpFrom(user, t('unknown'))}</TableCell>
       <TableCell>
         <StatusChip user={user} />
       </TableCell>

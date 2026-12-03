@@ -50,6 +50,11 @@ export const users = sqliteTable(
     // The newest version number given out: the next is one past it, so no
     // number is used twice (not even a deleted version's).
     last_version: integer('last_version').notNull().default(1),
+    // Where the login that made the account came from (users_login's `ip`
+    // and `country` of its signup), for staff only; NULL for accounts made
+    // before they were recorded.
+    registration_ip: text('registration_ip'),
+    registration_country: text('registration_country'),
   },
   table => [
     check('users_user_username_length', sql`length(${table.username}) <= 150`),
@@ -130,6 +135,47 @@ export const adminAuditLog = sqliteTable(
   table => [
     index('admin_audit_log_created_idx').on(table.created),
     index('admin_audit_log_target_user_id_idx').on(table.target_user_id),
+  ]
+);
+
+/**
+ * Every login (an OAuth sign-in) since they were recorded, for staff (the
+ * admin API's `/logins`): when, through which provider, and from where, as
+ * the request showed it (`src/auth/requestOrigin.ts`). The login that made
+ * the account is its `signup`. Kept as long as the account.
+ */
+export const logins = sqliteTable(
+  'users_login',
+  {
+    id: integer('id').primaryKey({autoIncrement: true}),
+    user_id: integer('user_id')
+      .notNull()
+      .references(() => users.id, {onDelete: 'cascade'}),
+    created: text('created').notNull(),
+    // api-shared's LOGIN_PROVIDERS (test/db/schema.test.ts keeps the two
+    // lists alike; the Bun scripts load this module without api-shared).
+    provider: text('provider', {enum: ['github', 'google']}).notNull(),
+    signup: integer('signup', {mode: 'boolean'}).notNull().default(false),
+    // The client's address (`CF-Connecting-IP`), its country as Cloudflare
+    // locates it, and its User-Agent, cut to 512 characters; NULL when the
+    // request did not show one.
+    ip: text('ip'),
+    country: text('country'),
+    user_agent: text('user_agent'),
+  },
+  table => [
+    check(
+      'users_login_provider_check',
+      sql`${table.provider} IN ('github', 'google')`
+    ),
+    check('users_login_ip_length', sql`length(${table.ip}) <= 45`),
+    check('users_login_country_length', sql`length(${table.country}) = 2`),
+    check(
+      'users_login_user_agent_length',
+      sql`length(${table.user_agent}) <= 512`
+    ),
+    index('users_login_user_id_idx').on(table.user_id, table.created),
+    index('users_login_created_idx').on(table.created),
   ]
 );
 
@@ -393,3 +439,4 @@ export type TextEntry = typeof textEntries.$inferSelect;
 export type TagTextEntry = typeof tagsEntries.$inferSelect;
 export type TextEntryReused = typeof entryReuses.$inferSelect;
 export type AdminAuditLogEntry = typeof adminAuditLog.$inferSelect;
+export type Login = typeof logins.$inferSelect;

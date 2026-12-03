@@ -209,7 +209,8 @@ export async function deleteUser(
   if (user === undefined) {
     throw new Error(`User matching query does not exist: ${username}`);
   }
-  // Tokens, tags, entries, junctions and reuses go with it (ON DELETE CASCADE).
+  // Tokens, tags, entries, junctions, reuses and logins go with it (ON DELETE
+  // CASCADE).
   await query(`DELETE FROM users_user WHERE id = ${Number(user['id'])}`);
   out(`Deleted ${username}`);
 }

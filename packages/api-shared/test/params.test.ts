@@ -1,8 +1,10 @@
 import {describe, expect, test} from 'bun:test';
 import {
   type AdminAuditLogListParams,
+  type AdminLoginListParams,
   type AdminUserListParams,
   adminAuditLogListQuerySchema,
+  adminLoginListQuerySchema,
   adminUserListQuerySchema,
   type CommaList,
   type IncludePath,
@@ -148,6 +150,12 @@ describe('list params', () => {
         'filter[target_user_id]' | 'page[number]' | 'page[size]'
       >
     >();
+    assert<
+      Equal<
+        keyof AdminLoginListParams,
+        'filter[user_id]' | 'page[number]' | 'page[size]'
+      >
+    >();
   });
 
   test("type each filter's value as the filter parses it", () => {
@@ -254,6 +262,14 @@ describe('list params', () => {
           'filter[target_user_id]': 7,
         } satisfies Required<AdminAuditLogListParams>,
         adminAuditLogListQuerySchema,
+      ],
+      [
+        {
+          'page[number]': 2,
+          'page[size]': 25,
+          'filter[user_id]': 7,
+        } satisfies Required<AdminLoginListParams>,
+        adminLoginListQuerySchema,
       ],
       // Keyset pages: a cursor instead of a number, in revision order.
       [
