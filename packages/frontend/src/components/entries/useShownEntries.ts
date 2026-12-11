@@ -15,6 +15,19 @@ import {useRouteParam, useSearchParam} from '../../lib/router/navigation';
 import {useAppState} from '../../lib/state/appState';
 import {keepUnchanged} from './unchangedRows';
 
+/** No tags under any entry. */
+const NO_TAGS_SHOWN: ReadonlyMap<string, readonly string[]> = new Map();
+
+/**
+ * The names of the tags shown under each entry (`useEntryTagNames`): none
+ * while Entries > Show Other Tags is off.
+ */
+function useShownTagNames(tagId: string | undefined) {
+  const names = useEntryTagNames(tagId);
+  const shown = useAppState(state => state.showOtherTags);
+  return shown ? names : NO_TAGS_SHOWN;
+}
+
 /**
  * The entries the list shows: a tag's (`/:user/:tag`), or all or the
  * untagged ones (`?entries=all`, `?entries=untagged`), from IndexedDB as
@@ -41,8 +54,8 @@ export function useShownEntries() {
   // tag's are read, and none in the all or untagged list.
   const tagId = listsAll ? undefined : tagged?.tagId;
   // The tags shown under each entry: all of its tags, but the one the rows
-  // are of in a tag's list.
-  const tagNames = useEntryTagNames(tagId);
+  // are of in a tag's list (none while hidden).
+  const tagNames = useShownTagNames(tagId);
   const tagOrder = useAppState(
     state => state.tagTextEntryThroughModelSortOrder
   );

@@ -45,6 +45,8 @@ export interface SavedState {
   /** The order of the untagged and all entries lists. */
   entrySortOrder: string;
   showTagCounts: boolean;
+  /** Whether entries show their tags (but the list's own) under them. */
+  showOtherTags: boolean;
   /** Which kind of entries the lists show and the tags count. */
   entryKindFilter: EntryKindFilter;
   tagSidebarWidth: number;
@@ -82,6 +84,7 @@ export interface AppActions {
   setTagTextEntryThroughModelSortOrder(order: string): void;
   setEntrySortOrder(order: string): void;
   setShowTagCounts(value: boolean): void;
+  setShowOtherTags(value: boolean): void;
   setEntryKindFilter(value: EntryKindFilter): void;
   setTagSidebarWidth(value: number): void;
   setAppMode(value: ListMode): void;
@@ -108,6 +111,7 @@ export const defaultSavedState: SavedState = {
   tagTextEntryThroughModelSortOrder: 'order',
   entrySortOrder: 'date_updated',
   showTagCounts: false,
+  showOtherTags: true,
   entryKindFilter: 'all',
   tagSidebarWidth: DEFAULT_SIDEBAR_WIDTH,
 };
@@ -214,6 +218,7 @@ export const useAppState = create<AppState>()(
         set({tagTextEntryThroughModelSortOrder}),
       setEntrySortOrder: entrySortOrder => set({entrySortOrder}),
       setShowTagCounts: showTagCounts => set({showTagCounts}),
+      setShowOtherTags: showOtherTags => set({showOtherTags}),
       setEntryKindFilter: entryKindFilter => set({entryKindFilter}),
       setTagSidebarWidth: width =>
         set({tagSidebarWidth: clampSidebarWidth(width)}),
@@ -261,6 +266,7 @@ export const useAppState = create<AppState>()(
           state.tagTextEntryThroughModelSortOrder,
         entrySortOrder: state.entrySortOrder,
         showTagCounts: state.showTagCounts,
+        showOtherTags: state.showOtherTags,
         entryKindFilter: state.entryKindFilter,
         tagSidebarWidth: state.tagSidebarWidth,
       }),

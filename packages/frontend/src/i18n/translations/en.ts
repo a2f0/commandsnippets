@@ -203,6 +203,7 @@ export const en = {
     darkMode: 'Dark Mode',
     lightMode: 'Light Mode',
     showTagCounts: 'Show Tag Counts',
+    showOtherTags: 'Show Other Tags',
     allEntryKinds: 'All Entry Types',
     keyboardShortcuts: 'Keyboard Shortcuts',
     textEntries: 'Text Entries',

@@ -1,10 +1,10 @@
-import {screen, waitFor, within} from '@testing-library/react';
+import {act, screen, waitFor, within} from '@testing-library/react';
 import invariant from 'invariant';
 import {apiClient} from '../../src/lib/api/apiClient';
 import {assignLoggedInCookie} from '../util/assignLoggedInCookie';
 import {serveMockApi} from '../util/msw';
 import {observeSyncWork} from '../util/observeSyncWork';
-import {signIn, TEST_USER} from '../util/signIn';
+import {signIn, store, TEST_USER} from '../util/signIn';
 import {renderAppAt} from '../util/TestAppRouter';
 
 serveMockApi();
@@ -95,5 +95,19 @@ describe('The tags under each entry in the list', () => {
     renderAppAt('/test?entries=untagged');
 
     expect(await tagsUnder('entry-9-subject')).toEqual([]);
+  });
+
+  it.each([
+    ['/test/test-tag-1', ['test-tag-2', 'test-tag-3']],
+    ['/test?entries=all', ['test-tag-1', 'test-tag-2', 'test-tag-3']],
+  ])('on %s, are hidden while Show Other Tags is off', async (route, names) => {
+    renderAppAt(route);
+    await expectTags('entry-1-subject', names);
+
+    act(() => store.setShowOtherTags(false));
+    expect(screen.queryAllByRole('list', {name: 'Tags'})).toEqual([]);
+
+    act(() => store.setShowOtherTags(true));
+    expect(await tagsUnder('entry-1-subject')).toEqual(names);
   });
 });
