@@ -42,7 +42,7 @@
     "dev:website": "sh scripts/dev/runWebsite.sh"
   },
   "devDependencies": {
-    "@a2f0/agent-tool": "0.1.84",
+    "@a2f0/agent-tool": "0.1.94",
     "@biomejs/biome": "2.6.6",
     "@commitlint/cli": "21.2.4",
     "@commitlint/config-conventional": "21.2.4",
