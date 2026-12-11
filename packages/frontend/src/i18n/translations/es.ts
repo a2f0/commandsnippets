@@ -212,6 +212,7 @@ export const es: I18NextTranslations = {
     darkMode: 'Modo Oscuro',
     lightMode: 'Modo Claro',
     showTagCounts: 'Mostrar Contadores de Etiquetas',
+    showOtherTags: 'Mostrar Otras Etiquetas',
     allEntryKinds: 'Todos los Tipos de Entrada',
     keyboardShortcuts: 'Atajos de Teclado',
     textEntries: 'Entradas de Texto',

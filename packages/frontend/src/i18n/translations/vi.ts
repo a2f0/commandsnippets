@@ -211,6 +211,7 @@ export const vi: I18NextTranslations = {
     darkMode: 'Chế độ tối',
     lightMode: 'Chế độ sáng',
     showTagCounts: 'Hiện số lượng của thẻ',
+    showOtherTags: 'Hiện các thẻ khác',
     allEntryKinds: 'Tất cả loại mục',
     keyboardShortcuts: 'Phím tắt',
     textEntries: 'Mục văn bản',

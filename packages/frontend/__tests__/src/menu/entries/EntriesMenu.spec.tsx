@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {createMemoryHistory} from 'history';
 import invariant from 'invariant';
 import {I18nextProvider} from 'react-i18next';
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 
 import {i18n} from '../../../../src/i18n/i18n';
 import {Router} from '../../../../src/lib/router/Router';
@@ -16,12 +16,12 @@ const tagList = '/test/shell';
 const untaggedList = '/test?entries=untagged';
 const allEntriesList = '/test?entries=all';
 
-function renderEntriesMenu(route: string) {
+function renderEntriesMenu(route: string, onClose = () => {}) {
   return render(
     <I18nextProvider i18n={i18n}>
       <ThemeProvider theme={darkTheme}>
         <Router history={createMemoryHistory({initialEntries: [route]})}>
-          <EntriesMenu anchorEl={document.body} onClose={() => {}} />
+          <EntriesMenu anchorEl={document.body} onClose={onClose} />
         </Router>
       </ThemeProvider>
     </I18nextProvider>
@@ -280,5 +280,52 @@ describe('EntriesMenu', () => {
 
     await userEvent.click(ascending);
     expect(store[field]).toBe('tag_count');
+  });
+
+  describe('Show Other Tags', () => {
+    const showOtherTags = () =>
+      screen.queryByRole('menuitem', {name: 'Show Other Tags'});
+    const checked = (item: HTMLElement) =>
+      within(item).queryByTestId('CheckIcon') !== null;
+
+    it.each([tagList, allEntriesList])('on %s is checked by default', route => {
+      renderEntriesMenu(route);
+
+      const item = showOtherTags();
+      invariant(item, 'no Show Other Tags item');
+      // The E2E specs find items by id.
+      expect(item.id).toBe('entries-menu-show-other-tags');
+      expect(checked(item)).toBe(true);
+    });
+
+    // Its entries have no tags to show.
+    it('is not offered on the untagged list', () => {
+      renderEntriesMenu(untaggedList);
+
+      expect(showOtherTags()).toBeNull();
+    });
+
+    it('hides the tags and shows them again, closing the menu', async () => {
+      const onClose = vi.fn();
+      const {unmount} = renderEntriesMenu(tagList, onClose);
+      const item = showOtherTags();
+      invariant(item, 'no Show Other Tags item');
+
+      await userEvent.click(item);
+
+      expect(store.showOtherTags).toBe(false);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      // The item reads the store when the menu renders again (reopens).
+      unmount();
+      renderEntriesMenu(tagList, onClose);
+      const reopened = showOtherTags();
+      invariant(reopened, 'no Show Other Tags item');
+      expect(checked(reopened)).toBe(false);
+
+      await userEvent.click(reopened);
+
+      expect(store.showOtherTags).toBe(true);
+      expect(onClose).toHaveBeenCalledTimes(2);
+    });
   });
 });
