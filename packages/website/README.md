@@ -23,6 +23,11 @@ bun run build:staging       # or build:production; output in dist/
 bun run lint && bun run check && bun run test   # lint: Biome and knip
 ```
 
+`bun run check` generates Astro's types (`astro sync`), then type-checks the
+`.astro` and `.ts` files with `tsc`. TypeScript reads `.astro` files through
+the content mapper that `tsconfig.json` names (`@astrojs/ts-content-mapper`);
+`--runExternalCode` lets it run that package's code.
+
 `bun run test` builds the staging and production sites into temporary
 directories and checks the generated HTML, and tests the redirect Worker.
 

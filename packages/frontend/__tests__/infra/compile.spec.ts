@@ -3,6 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {
   appendFileSync,
   cpSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -17,14 +18,14 @@ import {fileURLToPath} from 'node:url';
 import {afterAll, beforeAll, expect, it} from 'vitest';
 
 // `bun run compile` must never need a manual clean of `.ts-out`: after a pull
-// or checkout, its output must match the sources. TypeScript 7.0.2's
-// incremental builder skips re-emitting the declarations of unchanged files
-// when the same build also changes a global declaration file
-// (microsoft/typescript-go#4664): a declaration that inlined another file's
-// types kept the old ones. So `compile` rebuilds everything (`--force`):
-// this runs it in a copy of the package, across such a change and back, and
-// checks the changed declaration is current and an unchanged file's is
-// emitted again.
+// or checkout, its output must match the sources. So it rebuilds everything
+// (`--force`). A plain `tsc -b` compares the files it read last time, so it
+// misses an install that points a package's link at another version (still so
+// in TypeScript 7.1.2). Before 7.1 it also kept old declarations of unchanged
+// files when a global declaration file changed (microsoft/typescript-go#4664).
+// This runs `compile` in a copy of the package across both kinds of change and
+// back, and checks that the changed declaration is current, an unchanged
+// file's is emitted again, and the new version's errors are reported.
 const root = fileURLToPath(new URL('../..', import.meta.url));
 // Copy only compiler inputs, never local dotenv/configuration or build output.
 const COMPILE_INPUTS = new Set([
@@ -108,4 +109,49 @@ it('keeps the declarations current across a model and global type change', () =>
   result = compile();
   expect(result.status, result.output).toBe(0);
   expect(declaresProbe(), 'appState.d.ts is current').toBe(false);
+}, 180_000);
+
+it('checks against the version an install links', () => {
+  // Bun links each package to a versioned directory. An upgrade moves the link
+  // and leaves the old version's files as they were.
+  const probe = join(dir, 'src/compileProbe');
+  const link = join(probe, 'node_modules/compile-probe');
+  mkdirSync(join(probe, 'node_modules/.versions'), {recursive: true});
+  for (const [version, type] of [
+    ['1.0.0', 'string'],
+    ['2.0.0', 'number'],
+  ] as const) {
+    const target = join(probe, 'node_modules/.versions', version);
+    mkdirSync(target);
+    writeFileSync(
+      join(target, 'package.json'),
+      JSON.stringify({name: 'compile-probe', version, types: 'index.d.ts'})
+    );
+    writeFileSync(
+      join(target, 'index.d.ts'),
+      `export declare const value: ${type};\n`
+    );
+  }
+  writeFileSync(
+    join(probe, 'probe.ts'),
+    "import {value} from 'compile-probe';\n\nexport const text: string = value;\n"
+  );
+  const install = (version: string) => {
+    rmSync(link, {force: true});
+    symlinkSync(join('.versions', version), link, 'dir');
+  };
+
+  install('1.0.0');
+  let result = compile();
+  expect(result.status, result.output).toBe(0);
+
+  install('2.0.0');
+  result = compile();
+  expect(result.status, result.output).not.toBe(0);
+  expect(result.output).toMatch(/compileProbe\/probe\.ts.*error TS2322/);
+
+  // And back.
+  install('1.0.0');
+  result = compile();
+  expect(result.status, result.output).toBe(0);
 }, 180_000);

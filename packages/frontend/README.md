@@ -102,15 +102,14 @@ Typecheck (`bun install` runs it too, as `prepare`):
 bun run compile   # tsc -b --force
 ```
 
-`--force` rebuilds every project each time (about 2 seconds) instead of
-reusing `.ts-out`: TypeScript 7.0.2's incremental build leaves stale
-declarations when one build changes a global declaration file (such as
-`types/window.d.ts`) along with other types (microsoft/typescript-go#4664),
-so after a pull or checkout `tsc -b` failed with errors like `Type 'string'
-is not assignable to type '"Tag"'` (and can miss real errors the same way).
-Keep `--force` until a TypeScript release has the fix (typescript-go#4665,
-so far only in the 7.1 dev builds); `__tests__/infra/compile.spec.ts` fails
-if `compile` leaves stale output.
+`--force` rebuilds every project each time (about a second) instead of
+reusing `.ts-out`. A plain `tsc -b` compares the files it read last time, so
+when an install only points a package's link at another version (a transitive
+upgrade, say), it reports success without checking against the new types.
+TypeScript 7.1.2 still does this. It did fix the stale declarations that
+7.0.2 left after a global declaration file changed
+(microsoft/typescript-go#4664). `__tests__/infra/compile.spec.ts` fails if
+`compile` does either.
 
 ## Building
 

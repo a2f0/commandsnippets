@@ -15,7 +15,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Lint
         run: bun run lint
-      - name: Typecheck (astro check)
+      - name: Typecheck
         run: bun run check
       - name: Build and test the staging and production sites
         run: bun run test

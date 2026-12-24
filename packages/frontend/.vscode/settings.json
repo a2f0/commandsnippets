@@ -11,7 +11,6 @@
   // Autosave after 999 milliseconds
   "files.autoSave": "afterDelay",
   "files.autoSaveDelay": 999,
-  "typescript.tsdk": "node_modules/typescript/lib",
 
   "javascript.format.insertSpaceAfterOpeningAndBeforeClosingNonemptyBraces": false,
   "typescript.format.insertSpaceAfterOpeningAndBeforeClosingNonemptyBraces": false

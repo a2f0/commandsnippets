@@ -11,7 +11,7 @@
     "build:staging": "bun run images && astro build --mode staging",
     "build:production": "bun run images && astro build --mode production",
     "preview": "astro preview",
-    "check": "astro check",
+    "check": "astro sync && tsc --noEmit --runExternalCode",
     "lint": "biome check --error-on-warnings . && bun run lint:knip",
     "lint:knip": "../../node_modules/.bin/knip --directory ../.. --workspace packages/website",
     "fix": "biome check --write .",
@@ -24,10 +24,10 @@
     "astro": "7.4.8"
   },
   "devDependencies": {
-    "@astrojs/check": "0.9.12",
+    "@astrojs/ts-content-mapper": "0.2.1",
     "@biomejs/biome": "2.6.6",
     "@types/bun": "1.4.4",
-    "typescript": "6.0.3",
+    "typescript": "7.1.2",
     "wrangler": "4.160.0"
   }
 }
