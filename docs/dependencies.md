@@ -115,7 +115,8 @@ The upstream [Braces advisory](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm
 [http-cache-semantics advisory](https://github.com/advisories/GHSA-ch52-4w7c-c8xp)
 and [deepmerge advisory](https://github.com/advisories/GHSA-gcqx-w48m-w2h4)
 were withdrawn. Their still-present package versions do not make those withdrawn
-reports active constraints; check upstream status before restoring either entry.
+reports active constraints; check upstream status before restoring any of these
+entries.
 
 Known constrained transitive dependencies include:
 
