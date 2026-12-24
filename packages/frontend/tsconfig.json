@@ -1,7 +1,7 @@
 {
   "extends": "./tsconfig-base.json",
   "files": ["vite.config.ts"],
-  "include": ["public/**/*", "types/**/*"],
+  "include": ["public/**/*", "types/**/*", "worker/**/*"],
   "references": [
     { "path": "./src" },
     { "path": "./test" },

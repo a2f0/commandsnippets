@@ -1,0 +1,33 @@
+/**
+ * Runs only when no file of the build matches (Workers serve assets first),
+ * page navigations included (`assets_navigation_has_no_effect` in
+ * wrangler.jsonc). Every such path is a client route and gets the app shell,
+ * except a missing file under /assets/. While a deploy spreads, a new page can
+ * ask a server that does not have its files yet; the shell with status 200
+ * would pass for the file, and the service worker would store it. A 404 that
+ * nothing stores lets the next load ask again.
+ */
+interface Env {
+  ASSETS: {fetch: (request: Request) => Promise<Response>};
+}
+
+// Files have an extension. Without one it is a page of a user named `assets`
+// (`/:user/:tag`, src/routePaths.ts).
+const ASSET_FILE = /^\/assets\/.*\.[^/]+$/;
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    if (!ASSET_FILE.test(new URL(request.url).pathname)) {
+      return env.ASSETS.fetch(request);
+    }
+    // The build's _headers reaches only static assets, not this response.
+    return new Response('Not found\n', {
+      status: 404,
+      headers: {
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Robots-Tag': 'noindex, nofollow',
+      },
+    });
+  },
+};

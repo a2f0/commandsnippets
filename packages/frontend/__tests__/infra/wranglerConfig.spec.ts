@@ -14,7 +14,9 @@ const config = JSON.parse(
     .map(line => line.replace(/^\s*\/\/.*$/, ''))
     .join('\n')
 ) as {
-  assets: {directory: string; not_found_handling: string};
+  main: string;
+  compatibility_flags: string[];
+  assets: {directory: string; binding: string; not_found_handling: string};
   env: Record<
     string,
     {
@@ -29,8 +31,14 @@ describe('wrangler.jsonc', () => {
     expect(read('../../vite.config.ts')).toContain("outDir: 'build'");
     expect(config.assets).toEqual({
       directory: './build',
+      binding: 'ASSETS',
       not_found_handling: 'single-page-application',
     });
+    // The Worker answers what no file matches, navigations included.
+    expect(config.main).toBe('worker/index.ts');
+    expect(config.compatibility_flags).toEqual([
+      'assets_navigation_has_no_effect',
+    ]);
   });
 
   // OAuth returns to the app's own origin, so the app must be served there,

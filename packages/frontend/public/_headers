@@ -1,9 +1,6 @@
-# Workers static assets headers (see wrangler.jsonc).
+# Workers static assets headers (see wrangler.jsonc). The build adds a rule for
+# each of its files, with the year-long caching of /assets/ (vite.config.ts).
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
-
-# Vite fingerprints everything under /assets/, so it never changes in place.
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable

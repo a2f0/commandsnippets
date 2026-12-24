@@ -23,7 +23,12 @@ const config: KnipConfig = {
         'test/wdio.*.conf.ts',
         'test/specs/**/*.ts',
       ],
-      project: ['src/**/*.{ts,tsx}', '__tests__/**/*.{ts,tsx}', 'test/**/*.ts'],
+      project: [
+        'src/**/*.{ts,tsx}',
+        'worker/**/*.ts',
+        '__tests__/**/*.{ts,tsx}',
+        'test/**/*.ts',
+      ],
       // Nothing imports these by name: the types of the browser specs' Mocha
       // globals, and the base the configured WebdriverIO reporters build on.
       ignoreDependencies: ['@types/mocha', '@wdio/reporter'],

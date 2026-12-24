@@ -11,8 +11,10 @@ import packageJson from './package.json' with {type: 'json'};
 // Search engines may index production only, and there only the root (the
 // sign-in page): every other build says noindex in index.html and, through
 // _headers, on every response; production says it on every other page
-// (robotsHeaders). src/components/RobotsNoindex.tsx says it on users' pages.
+// (builtHeaders). src/components/RobotsNoindex.tsx says it on users' pages.
 const NOINDEX = 'noindex, nofollow';
+
+const IMMUTABLE = 'public, max-age=31536000, immutable';
 
 /** The directories the dev server serves files from (`server.fs.allow`). */
 const DEV_SERVER_ALLOW = [
@@ -54,9 +56,16 @@ function addToRule(headers: string, pattern: string, line: string): string {
 }
 
 /**
- * Writes public/_headers to the build with its X-Robots-Tag rules. Rules of
- * different patterns merge, so a response matching two that set the header
- * would carry it twice; each build sets it in one place:
+ * Writes public/_headers to the build with its Cache-Control and X-Robots-Tag
+ * rules.
+ *
+ * Vite fingerprints everything under /assets/, so those files never change in
+ * place and may be kept for a year. Each has its own rule: `/assets/*` would
+ * also match a file this release does not have, and the pages of a user named
+ * `assets`, and a browser would keep the wrong answer for a year.
+ *
+ * Rules of different patterns merge, so a response matching two that set
+ * X-Robots-Tag would carry it twice; each build sets it in one place:
  *
  * - Outside production, the `/*` rule says noindex on every response.
  * - In production, `/:user` and `/:user/*` say it on every path below the
@@ -70,10 +79,10 @@ function addToRule(headers: string, pattern: string, line: string): string {
  *
  * It runs once the build is written, after vite-plugin-pwa's service worker.
  */
-const robotsHeaders = (indexable: boolean): Plugin => {
+const builtHeaders = (indexable: boolean): Plugin => {
   let outDir = '';
   return {
-    name: 'commandsnippets:robots-headers',
+    name: 'commandsnippets:headers',
     apply: 'build',
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);
@@ -92,20 +101,26 @@ const robotsHeaders = (indexable: boolean): Plugin => {
         );
         if (indexable) {
           headers = `# Every page below the root says noindex (vite.config.ts).\n/:user\n  ${header}\n\n/:user/*\n  ${header}\n\n${headers}`;
-          const files = readdirSync(outDir, {
-            recursive: true,
-            withFileTypes: true,
-          }).filter(entry => entry.isFile() && entry.name !== '_headers');
-          for (const file of files) {
-            const path = relative(outDir, join(file.parentPath, file.name));
-            headers = addToRule(
-              headers,
-              `/${path.split(sep).join('/')}`,
-              '! X-Robots-Tag'
-            );
-          }
         } else {
           headers = addToRule(headers, '/*', header);
+        }
+        const files = readdirSync(outDir, {
+          recursive: true,
+          withFileTypes: true,
+        }).filter(entry => entry.isFile() && entry.name !== '_headers');
+        for (const file of files) {
+          const path = relative(outDir, join(file.parentPath, file.name));
+          const pattern = `/${path.split(sep).join('/')}`;
+          if (pattern.startsWith('/assets/')) {
+            headers = addToRule(
+              headers,
+              pattern,
+              `Cache-Control: ${IMMUTABLE}`
+            );
+          }
+          if (indexable) {
+            headers = addToRule(headers, pattern, '! X-Robots-Tag');
+          }
         }
         // Cloudflare's limit; a code-split build could reach it one day.
         const rules = headers.split('\n').filter(line => line.startsWith('/'));
@@ -214,7 +229,7 @@ export default defineConfig(({command, mode}) => {
     pwa,
   ];
 
-  const plugins: PluginOption[] = [...basePlugins, robotsHeaders(indexable)];
+  const plugins: PluginOption[] = [...basePlugins, builtHeaders(indexable)];
 
   if (mode === 'analyze') {
     plugins.push(
