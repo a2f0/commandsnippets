@@ -54,12 +54,21 @@ export async function stopProcessGroup(
   }
 }
 
-/** Build the Astro site for `mode` into a fresh temporary directory. */
+/**
+ * Build the Astro site for `mode` into a fresh temporary directory, as a
+ * deploy builds it: `bun test` sets NODE_ENV to `test`, which would turn
+ * `import.meta.env.PROD`, and with it click tracking, off.
+ */
 export function buildSite(root: string, mode: string, prefix: string): string {
   const outDir = mkdtempSync(join(tmpdir(), `${prefix}-${mode}-`));
   const result = Bun.spawnSync(
     ['bunx', 'astro', 'build', '--mode', mode, '--outDir', outDir],
-    {cwd: root, stdout: 'pipe', stderr: 'pipe'}
+    {
+      cwd: root,
+      env: {...process.env, NODE_ENV: 'production'},
+      stdout: 'pipe',
+      stderr: 'pipe',
+    }
   );
   if (result.exitCode !== 0) {
     throw new Error(result.stderr.toString() || result.stdout.toString());

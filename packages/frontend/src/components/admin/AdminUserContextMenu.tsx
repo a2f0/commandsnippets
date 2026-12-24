@@ -9,10 +9,7 @@ import {ContextMenu} from '../ContextMenu';
 
 /** A change to the account, which staff confirm first. */
 export type AdminUserChange =
-  | 'deactivate'
-  | 'reactivate'
-  | 'markForDeletion'
-  | 'unmarkForDeletion';
+  'deactivate' | 'reactivate' | 'markForDeletion' | 'unmarkForDeletion';
 
 /**
  * A change, reading the user's data (read-only, on their page), or their

@@ -81,10 +81,12 @@ header nav {
   font-size: 15px;
 }
 
+footer nav a,
 header nav a:not(.login) {
   text-decoration: none;
 }
 
+footer nav a:hover,
 header nav a:not(.login):hover {
   text-decoration: underline;
 }
@@ -356,14 +358,6 @@ footer nav {
   flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 8px;
-}
-
-footer nav a {
-  text-decoration: none;
-}
-
-footer nav a:hover {
-  text-decoration: underline;
 }
 
 .muted {

@@ -12,7 +12,7 @@ The frontend, backend-v2, api-shared and website are Bun workspaces of the root
 `package.json`, which also owns the development tooling, including the
 exact-pinned `@a2f0/agent-tool`. Each package declares its own dependencies in
 its `package.json`; the root holds the one `bun.lock`, and the install settings,
-`overrides` and `trustedDependencies` that apply to every package (Bun reads
+`trustedDependencies` and any `overrides` that apply to every package (Bun reads
 those only from the root `package.json` and `bunfig.toml`). Change a package's
 dependencies in its manifest (for example `bun run agent-tool bun add
 <name>@<version> --exact --cwd packages/<package>`), commit the root `bun.lock`
@@ -22,7 +22,7 @@ Consumers reference api-shared as `workspace:*`, a link to its directory, so its
 edits need no reinstall. Preserve minimum release age and verify that unrelated
 package identities did not change.
 
-The root `.mise.toml` pins Bun 1.4.4 and Node 26.13.0 for development and CI.
+The root `.mise.toml` pins Bun 1.5.0 and Node 26.15.1 for development and CI.
 `mise.lock` beside it records their download URLs and checksums; regenerate it
 with `mise lock` whenever `.mise.toml` changes, and commit both together. CI's
 mise-action reads it in locked mode, so the setup action's mise `version` must
@@ -96,25 +96,24 @@ the shared tool's data-only subject checks do not replace those additional rules
 ## Transitive security checks
 
 Audit the root lockfile, which covers every package. Prefer an owner upgrade or
-a targeted Bun refresh within the owner's supported range. Keep the existing
-Puppeteer and serialize-javascript overrides, which the frontend needs and the
-root `package.json` declares, until their documented regression and audit
-conditions allow removal.
+a targeted Bun refresh within the owner's supported range. No override is in use:
+WebdriverIO's and Mocha's ranges accept the fixed Puppeteer browser downloader
+and serialize-javascript.
 
-For the Puppeteer override, verify the installed `@wdio/utils` resolution rather
-than only the root manifest. Run the frontend's `test:browser-acquisition` on
+`@wdio/utils` downloads browsers with `@puppeteer/browsers`. When its resolution
+changes, run the frontend's `test:browser-acquisition` on
 macOS and the Ubuntu acquisition job: it forces Chrome and Chromedriver into
 an empty private cache, then reuses the resolved build without archive downloads.
 `BROWSER_ACQUISITION_VERSION` selects an exact build for comparisons; without it,
 the cold run resolves the stable channel once. A normal browser suite can select
-system Chrome and miss the download path. Also test relative redirects and
-refused or malformed redirect targets: errors must settle the original request,
-not escape as unhandled errors or leave accepted partial downloads. Revisit the
-override only when the owner's unconstrained resolution retains those fixes and
-passes these checks, the full browser/video suite and the lockfile audit.
+system Chrome and miss the download path. Also test relative redirects,
+redirect loops and refused or malformed redirect targets: errors must settle the
+original request, not escape as unhandled errors or leave accepted partial
+downloads. Keep it at 3.3.1 or later: 3.2.7 crashed on a redirect loop.
 
-The upstream [Braces advisory](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm)
-and [http-cache-semantics advisory](https://github.com/advisories/GHSA-ch52-4w7c-c8xp)
+The upstream [Braces advisory](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm),
+[http-cache-semantics advisory](https://github.com/advisories/GHSA-ch52-4w7c-c8xp)
+and [deepmerge advisory](https://github.com/advisories/GHSA-gcqx-w48m-w2h4)
 were withdrawn. Their still-present package versions do not make those withdrawn
 reports active constraints; check upstream status before restoring either entry.
 
@@ -126,29 +125,38 @@ Known constrained transitive dependencies include:
   It is development tooling; do not expose its development server to untrusted
   websites or force an unsupported esbuild major beneath it. Revisit when
   Drizzle Kit removes or updates that legacy integration.
-- markdownlint pins RE2JS 2.8.6, affected by
-  [GHSA-gg6h-894w-4m9c](https://github.com/advisories/GHSA-gg6h-894w-4m9c),
-  and its math extension limits KaTeX to the vulnerable 0.16 line
+- markdownlint's math extension limits KaTeX to the vulnerable 0.16 line
   ([GHSA-238p-pmpm-9mq7](https://github.com/advisories/GHSA-238p-pmpm-9mq7)).
-  Revisit when the linter supports RE2JS 2.8.7 and KaTeX 0.18.2 or newer;
-  validate the repository Markdown corpus rather than force those dependencies
-  independently. Avoid processing untrusted Markdown with the affected tooling.
+  Revisit when the linter supports KaTeX 0.18.2 or newer; validate the
+  repository Markdown corpus rather than force that dependency independently.
+  Avoid processing untrusted Markdown with the affected tooling.
 - Mocha, Archiver's file traversal and Workbox still constrain Glob/Minimatch
   below the fixes for
-  [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)
-  and [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249).
-  Revisit supported owner releases that accept Glob 14.0.2 and Minimatch 11.0.1,
+  [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4),
+  [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c),
+  [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+  and [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4).
+  Revisit supported owner releases that accept Glob 14.0.6 and Minimatch 11.0.8,
   then run the browser/video and production PWA integrations. These consumers
   use repository-controlled file patterns; do not force incompatible majors.
-- Workbox's Rollup resolver includes deepmerge 4.3.1, with no published fix for
-  [GHSA-gcqx-w48m-w2h4](https://github.com/advisories/GHSA-gcqx-w48m-w2h4).
-  Revisit a supported resolver fix and validate the service-worker build;
-  do not treat a current direct dependency as evidence of a clean graph.
+- Three HTML and SVG tools hold their parsers below the fixes: WebdriverIO's
+  Cheerio (parse5 7, domutils 3, css-what 6), Astro's SVGO (domutils 3,
+  css-what 7) and vite-plugin-html's node-html-parser (domutils 2, css-what 6).
+  The advisories are denial of service through hostile markup and selectors,
+  such as [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84)
+  and [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf);
+  these tools read only this repository's pages and icons, at build or test
+  time. Revisit when the owners accept parse5 8.1.1, domutils 4.1.0 and css-what
+  8.1.0.
+- Wrangler and Miniflare pin Undici and `ws` exactly, so `bun update --resolved`
+  leaves those copies behind. `bun audit` can lag the maintainers' own
+  advisories for both: check them, and prefer a newer Wrangler to an override.
 
 For already-resolved transitives whose owners permit the fixed versions,
 `bun run agent-tool bun update --resolved <transitive-name>...` refreshes their
 lockfile resolutions without adding direct dependencies. The helper requires
-unchanged manifests and non-target resolutions; if a new child is needed,
+unchanged manifests and non-target resolutions. When it refuses because children
+must move too, name those children in the same command; if a new child is needed,
 prefer a supported owner upgrade instead. Inspect every remaining nested
 resolution: exact owner pins, such as Miniflare's Undici, remain fixed even
 when the shared copy updates.
