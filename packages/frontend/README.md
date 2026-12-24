@@ -48,11 +48,8 @@ Bun reads only there:
   replaces Bun's default allowlist for every package.
   - `msw`'s would rewrite `public/mockServiceWorker.js`; regenerate it after
     upgrading msw using the procedure in
-    [dependency maintenance](../../docs/dependencies.md).
-- **`overrides`:** the root `package.json` pins fixed versions of indirect
-  dependencies that `bun audit` flags; see
-  [dependency maintenance](../../docs/dependencies.md) for those and for
-  updating dependencies.
+    [dependency maintenance](../../docs/dependencies.md), which also covers
+    updates and the indirect dependencies that `bun audit` flags.
 
 ### The API contract
 
