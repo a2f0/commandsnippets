@@ -699,7 +699,8 @@ per-row work multiplies (the HUD's Analytics tab times it).
     Its browser resolves the app hostnames to the local server and blocks
     other hosts; it never contacts the deployed app or API.
     `wranglerConfig.spec.ts` checks `wrangler.jsonc`, and `compile.spec.ts`
-    runs `bun run compile` in a copy of the package across a type change
+    runs `bun run compile` in a copy of the package across a type change and
+    a dependency upgrade
 - **WebdriverIO**: specs in `test/specs/`, run in Chrome only
   (`test/wdio.shared.conf.ts`, `test/wdio.headless.conf.ts`), with a page
   object in `test/pageobjects/` and response fixtures in `test/mocks/`.
