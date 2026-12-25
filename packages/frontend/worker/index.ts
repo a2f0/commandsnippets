@@ -11,9 +11,10 @@ interface Env {
   ASSETS: {fetch: (request: Request) => Promise<Response>};
 }
 
-// Files have an extension. Without one it is a page of a user named `assets`
-// (`/:user/:tag`, src/routePaths.ts).
-const ASSET_FILE = /^\/assets\/.*\.[^/]+$/;
+// Files sit directly under /assets/ with a basename and extension. Other paths
+// under /assets/ are pages of a user named `assets` (`/:user/:tag`,
+// `/:user/tags/~.`, `/:user/tags/~..`, src/lib/router/route.ts).
+const ASSET_FILE = /^\/assets\/[^/.][^/]*\.[^/.]+$/;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -25,7 +26,9 @@ export default {
       status: 404,
       headers: {
         'Cache-Control': 'no-store',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
         'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
         'X-Robots-Tag': 'noindex, nofollow',
       },
     });

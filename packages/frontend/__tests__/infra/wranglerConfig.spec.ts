@@ -15,6 +15,7 @@ const config = JSON.parse(
     .join('\n')
 ) as {
   main: string;
+  upload_source_maps: boolean;
   compatibility_flags: string[];
   assets: {directory: string; binding: string; not_found_handling: string};
   env: Record<
@@ -36,6 +37,7 @@ describe('wrangler.jsonc', () => {
     });
     // The Worker answers what no file matches, navigations included.
     expect(config.main).toBe('worker/index.ts');
+    expect(config.upload_source_maps).toBe(false);
     expect(config.compatibility_flags).toEqual([
       'assets_navigation_has_no_effect',
     ]);

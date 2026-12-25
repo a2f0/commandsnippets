@@ -283,6 +283,8 @@ describe.each(['staging', 'production'])('the %s build', mode => {
       // `assets` is a username like any other (routePaths.ts).
       ['/assets', NOINDEX],
       ['/assets/kubernetes', NOINDEX],
+      ['/assets/tags/~.', NOINDEX],
+      ['/assets/tags/~..', NOINDEX],
     ])(
       'serves the app shell for %s with the security headers',
       async (path, robotsTags) => {
@@ -304,7 +306,7 @@ describe.each(['staging', 'production'])('the %s build', mode => {
       expect(missing.status).toBe(404);
       expect(missing.headers['cache-control']).toBe('no-store');
       expect(missing.headers['content-type']).toContain('text/plain');
-      expect(missing.headers['x-content-type-options']).toBe('nosniff');
+      expect(missing.headers).toMatchObject(SECURITY_HEADERS);
       expect(missing.headers.etag).toBeUndefined();
       expect(missing.robotsTags).toEqual(NOINDEX);
 
@@ -315,6 +317,7 @@ describe.each(['staging', 'production'])('the %s build', mode => {
       const asked = await get(MISSING_ASSET, navigate, etag);
       expect(asked.status).toBe(404);
       expect(asked.headers['cache-control']).toBe('no-store');
+      expect(asked.headers).toMatchObject(SECURITY_HEADERS);
     });
   });
 
