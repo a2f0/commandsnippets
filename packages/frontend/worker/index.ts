@@ -12,10 +12,11 @@ interface Env {
 }
 
 // Vite puts fingerprinted files directly under /assets/ (`[name]-[hash].[ext]`,
-// 8 base64url characters). Other paths under /assets/ are pages of a user named
+// 8 base64url characters); hosting.spec.ts checks every emitted asset shape
+// against this pattern. Other paths under /assets/ are pages of a user named
 // `assets` (`/:user/:tag`, `/:user/tags/~.`, `/:user/tags/~..`,
-// src/lib/router/route.ts).
-const ASSET_FILE = /^\/assets\/[^/.][^/]*-[A-Za-z0-9_-]{8}\.[a-z0-9]+$/i;
+// src/lib/router/route.ts); only a tag matching the fingerprint shape collides.
+const ASSET_FILE = /^\/assets\/[^/.][^/]*-[A-Za-z0-9_-]{8}\.(?:js|css|svg)$/;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {

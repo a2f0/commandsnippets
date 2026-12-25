@@ -285,6 +285,7 @@ describe.each(['staging', 'production'])('the %s build', mode => {
       ['/assets/kubernetes', NOINDEX],
       ['/assets/node.js', NOINDEX],
       ['/assets/config.yaml', NOINDEX],
+      ['/assets/kube-snippets.md', NOINDEX],
       ['/assets/tags/~.', NOINDEX],
       ['/assets/tags/~..', NOINDEX],
     ])(
