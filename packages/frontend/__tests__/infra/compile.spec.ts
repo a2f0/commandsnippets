@@ -34,6 +34,7 @@ const COMPILE_INPUTS = new Set([
   '__tests__',
   'types',
   'public',
+  'worker',
   'package.json',
   'tsconfig.json',
   'tsconfig-base.json',

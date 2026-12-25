@@ -12,13 +12,14 @@ import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import invariant from 'invariant';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import {remote} from 'webdriverio';
 
 // The deployed hosting, end to end: a real build of each environment served
-// by `wrangler dev` with wrangler.jsonc (single-page-app fallback) and
-// public/_headers, with the icons the build scripts render into public/ first
-// (`bun run images`).
+// by `wrangler dev` with wrangler.jsonc (single-page-app fallback, and the
+// Worker for missing assets) and the built _headers, with the icons the build
+// scripts render into public/ first (`bun run images`).
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const bin = (name: string) => join(root, 'node_modules', '.bin', name);
 
@@ -31,6 +32,8 @@ const freePort = () =>
       );
     });
   });
+
+const MISSING_ASSET = '/assets/index-missing0.js';
 
 const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
@@ -66,11 +69,14 @@ describe.each(['staging', 'production'])('the %s build', mode => {
     /** Every X-Robots-Tag header line, as sent (Node joins repeats). */
     robotsTags: string[];
   };
-  const get = (path: string, navigate = false) =>
+  const get = (path: string, navigate = false, etag?: string) =>
     new Promise<Result>((resolve, reject) => {
       const headers: Record<string, string> = navigate
         ? {'Sec-Fetch-Mode': 'navigate', Accept: 'text/html'}
         : {};
+      if (etag !== undefined) {
+        headers['If-None-Match'] = etag;
+      }
       request({host: '127.0.0.1', port, path, headers}, response => {
         response.resume();
         const raw = response.rawHeaders;
@@ -233,6 +239,28 @@ describe.each(['staging', 'production'])('the %s build', mode => {
       await browser.refresh();
       await rendered();
       expect(await serviceWorker()).toMatchObject({controlled: true});
+      // It keeps every script answered with status 200 and serves that from
+      // then on, so a missing one must not get the shell. It stores after it
+      // answers: once a script asked for later is there, this one would be.
+      expect(
+        await browser.execute(
+          async (missing, present) => {
+            const {status} = await fetch(missing);
+            await fetch(present);
+            while ((await caches.match(present)) === undefined) {
+              await new Promise(resolve => {
+                setTimeout(resolve, 20);
+              });
+            }
+            return {
+              status,
+              stored: (await caches.match(missing)) !== undefined,
+            };
+          },
+          MISSING_ASSET,
+          '/sw.js'
+        )
+      ).toEqual({status: 404, stored: false});
     } finally {
       await browser.deleteSession();
     }
@@ -252,6 +280,14 @@ describe.each(['staging', 'production'])('the %s build', mode => {
       ['/oauth/github', NOINDEX],
       ['/oauth/google', NOINDEX],
       ['/dan/kubernetes/more', NOINDEX],
+      // `assets` is a username like any other (routePaths.ts).
+      ['/assets', NOINDEX],
+      ['/assets/kubernetes', NOINDEX],
+      ['/assets/node.js', NOINDEX],
+      ['/assets/config.yaml', NOINDEX],
+      ['/assets/kube-snippets.md', NOINDEX],
+      ['/assets/tags/~.', NOINDEX],
+      ['/assets/tags/~..', NOINDEX],
     ])(
       'serves the app shell for %s with the security headers',
       async (path, robotsTags) => {
@@ -261,11 +297,31 @@ describe.each(['staging', 'production'])('the %s build', mode => {
         expect(response.headers).toMatchObject(SECURITY_HEADERS);
         expect(response.robotsTags).toEqual(robotsTags);
         // The shell must revalidate, or a deploy would not reach returning users.
-        expect(response.headers['cache-control'] ?? '').not.toContain(
-          'immutable'
+        expect(response.headers['cache-control']).toBe(
+          'public, max-age=0, must-revalidate'
         );
       }
     );
+
+    // While a deploy spreads, a page can ask for a file that is not there yet.
+    it('answers a missing asset with a 404 that nothing stores', async () => {
+      const missing = await get(MISSING_ASSET, navigate);
+      expect(missing.status).toBe(404);
+      expect(missing.headers['cache-control']).toBe('no-store');
+      expect(missing.headers['content-type']).toContain('text/plain');
+      expect(missing.headers).toMatchObject(SECURITY_HEADERS);
+      expect(missing.headers.etag).toBeUndefined();
+      expect(missing.robotsTags).toEqual(NOINDEX);
+
+      // Earlier releases sent the shell for it, to keep for a year. A browser
+      // that has it asks with the shell's ETag; "not modified" would keep it.
+      const {etag} = (await get('/')).headers;
+      invariant(etag, 'the shell has an ETag');
+      const asked = await get(MISSING_ASSET, navigate, etag);
+      expect(asked.status).toBe(404);
+      expect(asked.headers['cache-control']).toBe('no-store');
+      expect(asked.headers).toMatchObject(SECURITY_HEADERS);
+    });
   });
 
   // `/:user` matches every top-level file too, and `/:user/*` every asset:
@@ -284,15 +340,6 @@ describe.each(['staging', 'production'])('the %s build', mode => {
       expect([200, 307], file).toContain(response.status);
       expect(response.robotsTags, file).toEqual(tierRobots);
     }
-  });
-
-  // Only the files are detached, not their directory: `assets` is a
-  // username like any other (routePaths.ts).
-  it('keeps the pages of a user named assets out of search', async () => {
-    const response = await get('/assets/kubernetes', true);
-    expect(response.status).toBe(200);
-    expect(response.headers['content-type']).toContain('text/html');
-    expect(response.robotsTags).toEqual(NOINDEX);
   });
 
   // Without the file, the app's fallback would answer robots.txt with HTML.
@@ -389,16 +436,26 @@ describe.each(['staging', 'production'])('the %s build', mode => {
   });
 
   it('caches fingerprinted assets for a year, immutably', async () => {
-    const [asset] = readdirSync(join(outDir, 'assets')).filter(name =>
-      name.endsWith('.js')
-    );
-    expect(asset).toBeDefined();
-    const response = await get(`/assets/${asset}`);
-    expect(response.status).toBe(200);
-    expect(response.headers['cache-control']).toBe(
-      'public, max-age=31536000, immutable'
-    );
-    expect(response.headers).toMatchObject(SECURITY_HEADERS);
-    expect(response.robotsTags).toEqual(tierRobots);
+    const assets = readdirSync(join(outDir, 'assets'));
+    expect(assets.some(name => name.endsWith('.js'))).toBe(true);
+    for (const asset of assets) {
+      const response = await get(`/assets/${asset}`);
+      expect(response.status, asset).toBe(200);
+      expect(response.headers['cache-control'], asset).toBe(
+        'public, max-age=31536000, immutable'
+      );
+      expect(response.headers, asset).toMatchObject(SECURITY_HEADERS);
+
+      // Every emitted asset shape must also match the Worker's 404 pattern
+      // when missing during a rollout.
+      const dot = asset.lastIndexOf('.');
+      const flipped = asset[dot - 1] === '0' ? '1' : '0';
+      const missingName = `${asset.slice(0, dot - 1)}${flipped}${asset.slice(dot)}`;
+      expect(assets, missingName).not.toContain(missingName);
+      const missing = await get(`/assets/${missingName}`);
+      expect(missing.status, missingName).toBe(404);
+      expect(missing.headers['cache-control'], missingName).toBe('no-store');
+      expect(missing.headers, missingName).toMatchObject(SECURITY_HEADERS);
+    }
   });
 });

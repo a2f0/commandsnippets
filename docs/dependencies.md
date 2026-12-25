@@ -166,7 +166,7 @@ separately from any known unresolved advisories.
 
 ## Infrastructure previews
 
-Keep `upload_source_maps: false` explicit in the API and website Worker
+Keep `upload_source_maps: false` explicit in the API, website and web app Worker
 configurations, inherited by staging and production. Wrangler 4.150 changed
 its deploy default to upload generated source maps; dependency updates must
 preserve the existing opt-out unless that upload policy is intentionally changed.
