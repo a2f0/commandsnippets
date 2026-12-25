@@ -283,6 +283,8 @@ describe.each(['staging', 'production'])('the %s build', mode => {
       // `assets` is a username like any other (routePaths.ts).
       ['/assets', NOINDEX],
       ['/assets/kubernetes', NOINDEX],
+      ['/assets/node.js', NOINDEX],
+      ['/assets/config.yaml', NOINDEX],
       ['/assets/tags/~.', NOINDEX],
       ['/assets/tags/~..', NOINDEX],
     ])(
@@ -442,6 +444,17 @@ describe.each(['staging', 'production'])('the %s build', mode => {
         'public, max-age=31536000, immutable'
       );
       expect(response.headers, asset).toMatchObject(SECURITY_HEADERS);
+
+      // Every emitted asset shape must also match the Worker's 404 pattern
+      // when missing during a rollout.
+      const dot = asset.lastIndexOf('.');
+      const flipped = asset[dot - 1] === '0' ? '1' : '0';
+      const missingName = `${asset.slice(0, dot - 1)}${flipped}${asset.slice(dot)}`;
+      expect(assets, missingName).not.toContain(missingName);
+      const missing = await get(`/assets/${missingName}`);
+      expect(missing.status, missingName).toBe(404);
+      expect(missing.headers['cache-control'], missingName).toBe('no-store');
+      expect(missing.headers, missingName).toMatchObject(SECURITY_HEADERS);
     }
   });
 });

@@ -11,10 +11,11 @@ interface Env {
   ASSETS: {fetch: (request: Request) => Promise<Response>};
 }
 
-// Files sit directly under /assets/ with a basename and extension. Other paths
-// under /assets/ are pages of a user named `assets` (`/:user/:tag`,
-// `/:user/tags/~.`, `/:user/tags/~..`, src/lib/router/route.ts).
-const ASSET_FILE = /^\/assets\/[^/.][^/]*\.[^/.]+$/;
+// Vite puts fingerprinted files directly under /assets/ (`[name]-[hash].[ext]`,
+// 8 base64url characters). Other paths under /assets/ are pages of a user named
+// `assets` (`/:user/:tag`, `/:user/tags/~.`, `/:user/tags/~..`,
+// src/lib/router/route.ts).
+const ASSET_FILE = /^\/assets\/[^/.][^/]*-[A-Za-z0-9_-]{8}\.[a-z0-9]+$/i;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {

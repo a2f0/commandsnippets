@@ -136,14 +136,15 @@ privacy behavior and test isolation.
 The app is a static single-page app served by a Cloudflare Worker
 (`wrangler.jsonc`): files from `build/`, and `index.html` for any other path, so
 client routes like `/:user/:tag` work. `public/_headers` adds security headers,
-and the build adds a rule to it for each of its files (`vite.config.ts`), which
-lets browsers keep the fingerprinted ones in `/assets/` for a year.
+and the build adds per-file rules (`vite.config.ts`): year-long caching for the
+fingerprinted files in `/assets/`, and, in production, `! X-Robots-Tag` on every
+built file.
 
 For a few seconds after a deploy, some of Cloudflare's servers can serve the new
-page before others have its files. So a missing file under `/assets/` answers 404
-with `no-store` (`worker/index.ts`, which runs only when no file matches), and
-the next load asks again. Never give `/assets/*` a caching rule: it would cover
-missing files, and the pages of a user named `assets`, too.
+page before others have its files. So a missing fingerprinted file under
+`/assets/` answers 404 with `no-store` (`worker/index.ts`, which runs only when
+no file matches), and the next load asks again. Never give `/assets/*` a caching
+rule: it would cover missing files, and the pages of a user named `assets`, too.
 
 Only production may appear in search results, and there only the root (the
 sign-in page). Every other build mode adds `X-Robots-Tag: noindex, nofollow` to
