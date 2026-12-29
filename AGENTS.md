@@ -14,7 +14,8 @@ and `docs/` for [CI and merge gate](docs/ci-merge-gate.md),
   `@a2f0/agent-tool` pin, `skills`, or `permissions` in `agent-tool.json`, run
   `bun run agents:sync` and commit lockfile, skills, rules, and
   `.agent-tool-*.json` manifests together.
-- Biome exceptions to preserve: keep `useAwaitThenable` deferred while it
+- Never suppress or loosen lint or knip to pass; delete dead code instead.
+  Biome exceptions to preserve: keep `useAwaitThenable` deferred while it
   misclassifies React's awaited async `act` (do not remove that `await`), and
   keep blanket switch exhaustiveness deferred for narrowed-union false
   positives.
@@ -43,10 +44,11 @@ Never stop or ask on low disk/`ENOSPC`: run `bun run agent-tool space --ensure
 
 ## State machines
 
-Tag state unions with `status` (`step` for dialogs), export a pure
-`transition<Name>(state, event)` next to its hook or component ending in
-`assertNever` and tested with `it.each` tables (see
-`packages/frontend/src/components/entries/useReuseHistory.ts` and
+Make implicit state machines explicit (`explicit-state-machines`). Under
+`packages/frontend/src/`, tag state unions with `status` (`step` for dialogs),
+export a pure `transition<Name>(state, event)` next to its hook or component
+ending in `assertNever` and tested with `it.each` tables (see
+`components/entries/useReuseHistory.ts` and
 `components/analytics/analyticsRead.ts`), and carry a request number on loading
 states. Machines cluster in frontend data reads, `lib/sync`, and File menu
 restore/data-version dialogs (`menu/file/menuItems`).
