@@ -110,6 +110,9 @@
   "pr": {
     "rejectClaudeBranding": true
   },
+  "skills": {
+    "profiles": ["core", "code", "web", "ci", "refactor"]
+  },
   "permissions": {
     "executables": {
       "commitlint": "local",

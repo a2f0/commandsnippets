@@ -701,8 +701,25 @@ per-row work multiplies (the HUD's Analytics tab times it).
     `wranglerConfig.spec.ts` checks `wrangler.jsonc`, and `compile.spec.ts`
     runs `bun run compile` in a copy of the package across a type change and
     a dependency upgrade
+  - Shared unit helpers live in `__tests__/util/`:
+    - Session, router, and DOM helpers: `signIn.ts` (`signIn()`, `resetApp()`,
+      `store`), `assignLoggedInCookie.ts`, `TestAppRouter.tsx`
+      (`renderAppAt(route)`), `environment.ts` (`stubEnvironment(name)`),
+      `rows.ts`, `dragReorder.ts`, `intersectionObserver.ts`, and
+      `captureDownloads.ts`
+    - Mock API and client helpers: `msw.ts` (`serveMockApi()`, `server`,
+      `resetMockApi`, `offlineForWrites`, `dropNextPostResponse`,
+      `recordRequests`), `documents.ts`, `apiClientMethods.ts`,
+      `handlerHarness.ts`, and `restoreElsewhere.ts`
+    - IndexedDB fixtures, writes, and async drains: `storeFixtures.ts` (`tag`,
+      `entry`, `junction`, `own`, `rowKey`, `seed`), `writesHarness.ts`,
+      `mockResult.ts`, `observeSyncWork.ts`, and `observeSignOutWork.ts`
 - **WebdriverIO**: specs in `test/specs/`, run in Chrome only
   (`test/wdio.shared.conf.ts`, `test/wdio.headless.conf.ts`), with a page
-  object in `test/pageobjects/` and response fixtures in `test/mocks/`.
+  object in `test/pageobjects/` (`BasePage.signIn(path, {entries})` and
+  `BasePage.open()`) and response fixtures in `test/mocks/`. The harness resets
+  MSW and `browser.currentTestErrors` after every test; use
+  `browser.toBeRequestedTimes` / `toBeRequestedAtLeastTimes` to wait for sync
+  request counts and `browser.waitUntil()` for other async conditions.
 - **Build**: Vite 8 with vite-plugin-pwa; TypeScript project references
   (`src/`, `test/`, `__tests__/`) compile into `.ts-out`.
